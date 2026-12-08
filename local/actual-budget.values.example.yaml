@@ -1,0 +1,6 @@
+# Example. Copy to local/actual-budget.values.yaml and set the real values.
+global:
+  domain: example.com
+# Optional: override the Infisical folder path if it differs from /actual-budget.
+# infisical:
+#   secretsPath: /actual-budget

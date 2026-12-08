@@ -1,0 +1,6 @@
+# Example. Copy to local/monitoring.values.yaml and set the real values.
+kube-prometheus-stack:
+  grafana:
+    ingress:
+      hosts:
+      - grafana.example.com

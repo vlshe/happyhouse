@@ -1,0 +1,19 @@
+# Example. Copy to local/jellyarr.values.yaml and set the real values.
+sonarr:
+  hosts:
+  - sonarr.example.com
+radarr:
+  hosts:
+  - radarr.example.com
+prowlarr:
+  hosts:
+  - prowlarr.example.com
+bazarr:
+  hosts:
+  - bazarr.example.com
+jellyseerr:
+  hosts:
+  - jellyseerr.example.com
+qbittorrent:
+  hosts:
+  - qbittorrent.example.com

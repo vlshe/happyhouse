@@ -1,0 +1,4 @@
+# Example. Copy to local/infisical.values.yaml and set the real values.
+infisical:
+  ingress:
+    hostName: vault.example.com

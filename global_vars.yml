@@ -1,0 +1,33 @@
+# Manual entry for fixed infrastructure
+omv_ip: "10.0.2.99"
+nfs_appdata_share_path: "/appdata"
+nfs_media_share_path: "/media"
+nfs_colddata_share_path: "/Tank"
+
+# nfs_backup_share_path: "/backup" # TODO: create NFS share
+
+cluster_name: "happyhouse-k3s"
+
+# Infisical project/env UUIDs: SSOT is services/infra/infisical-happyhouse.yaml (infisical.projectId, infisical.envSlug).
+# Ansible: include_vars that path, or tasks.file + load_yaml, instead of copying IDs here.
+
+# Network Configuration
+network:
+  node_subnet: "10.0.3.0/24"
+  pod_subnet: "10.42.0.0/16"
+  svc_subnet: "10.43.0.0/16"
+  gateway_ip: "10.0.3.1"
+  kube_vip_ip: "10.0.3.20"
+  vlan_tag: 30
+  vnet_id: "k3snet"
+  interface: "eth0"
+  dns_servers: ["10.0.3.1"]
+  dns_domain: "home.arpa"
+
+# K3s Configuration
+k3s:
+  version: "v1.35.2+k3s1"
+
+# Tools Versions
+versions:
+  kube_vip: "v0.7.2"

@@ -1,0 +1,4 @@
+# Example. Copy to local/traefik.values.yaml and set the real values.
+ingressRoute:
+  dashboard:
+    matchRule: Host(`traefik-dash.example.com`) || Host(`10.0.3.22`)
