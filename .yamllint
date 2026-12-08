@@ -1,0 +1,20 @@
+---
+extends: default
+
+# Helm templates are Go templates, not YAML. k3s-ansible is vendored and has its own configuration.
+ignore: |
+  services/**/templates/
+  ansible/k3s-ansible/
+  .specify/
+  .agents/
+
+rules:
+  line-length: disable
+  document-start: disable
+  comments:
+    min-spaces-from-content: 1
+  comments-indentation: disable
+  truthy:
+    check-keys: false
+  indentation:
+    indent-sequences: whatever

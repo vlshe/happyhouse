@@ -1,0 +1,19 @@
+# Configuration of gitleaks, the secret scanner.
+# The pre-commit hook and the lint workflow read this file automatically.
+title = "happyhouse gitleaks configuration"
+
+[extend]
+# Use the default rules of the gitleaks release.
+useDefault = true
+
+# The owner accepted this exception. The value is the name of the Kubernetes
+# Secret object that services/infra/sec0-template.yaml defines. It is not a
+# credential. The rule generic-api-key reports the name when it follows the
+# word "secret".
+[[allowlists]]
+description = "Name of the Kubernetes Secret object for the PostgreSQL Secret Zero values"
+# The target of the regex is the extracted value of a finding. The anchors
+# permit only a value that is exactly this name.
+regexes = [
+  '''^sec0-infra-pg$''',
+]

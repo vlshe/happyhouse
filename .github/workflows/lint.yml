@@ -1,0 +1,139 @@
+name: lint
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TERRAFORM_VERSION: "1.16.2"
+  HELM_VERSION: "v4.3.0"
+  PRE_COMMIT_VERSION: "4.5.1"
+  ANSIBLE_CORE_VERSION: "2.16.3"
+  GITLEAKS_IMAGE: "zricethezav/gitleaks:v8.30.1"
+
+jobs:
+  pre-commit:
+    name: Pre-commit checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - uses: actions/cache@v6.1.0
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+      - name: Install pre-commit
+        run: pip install "pre-commit==${PRE_COMMIT_VERSION}"
+      - name: Run hooks (secrets scanned in dedicated job)
+        env:
+          SKIP: gitleaks
+        run: pre-commit run --all-files --show-diff-on-failure
+
+  secrets:
+    name: Secret scan (history and tree)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Run gitleaks on commit history and working tree
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "${PWD}:/repo" -w /repo \
+            "${GITLEAKS_IMAGE}" git --redact --verbose --no-banner .
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "${PWD}:/repo" -w /repo \
+            "${GITLEAKS_IMAGE}" dir --redact --no-banner .
+
+  docs:
+    name: Document consistency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Run check-docs.sh
+        run: ./scripts/check-docs.sh
+
+  terraform:
+    name: Terraform validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - name: Check formatting
+        run: terraform fmt -check -diff -recursive terraform
+      - name: Validate stacks
+        run: |
+          for stack in core-infra k3s; do
+            terraform -chdir="terraform/live/${stack}" init -backend=false -input=false
+            terraform -chdir="terraform/live/${stack}" validate
+          done
+
+  ansible:
+    name: Ansible syntax check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install ansible-core and collections
+        run: |
+          pip install "ansible-core==${ANSIBLE_CORE_VERSION}"
+          ansible-galaxy collection install -r ansible/k3s-ansible/collections/requirements.yml
+      - name: Syntax check all playbooks
+        working-directory: ansible/k3s-ansible
+        run: |
+          ansible-playbook -i inventory.yml --syntax-check \
+            playbooks/site.yml playbooks/reset.yml ../reboot_cluster.yml ../resize_disks.yml
+
+  helm:
+    name: Helm lint and example overrides
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: azure/setup-helm@v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Lint charts, Traefik values, and projectId fail-fast guard
+        run: |
+          source scripts/lib.sh
+          # Verify zero-UUID placeholder triggers fail-fast guard in actual-budget
+          if helm template actual-budget services/apps/actual-budget -f services/infra/infisical-happyhouse.yaml >/dev/null 2>&1; then
+            echo "ERROR: actual-budget did not fail on zero-UUID projectId" >&2
+            exit 1
+          fi
+          status=0
+          for chart in services/*/*/; do
+            chart="${chart%/}"
+            [ -f "${chart}/Chart.yaml" ] || continue
+            ensure_deps "${chart}"
+            rel="$(basename "${chart}")"
+            [ "${rel}" = "vault" ] && rel="infisical"
+            extra=(-f services/infra/infisical-happyhouse.yaml --set infisical.projectId=test-project-id)
+            [ -f "local/${rel}.values.example.yaml" ] && extra+=(-f "local/${rel}.values.example.yaml")
+            helm lint "${chart}" "${extra[@]}" || status=1
+          done
+          # Validate Traefik values + example override against pinned upstream chart
+          traefik_ver="$(awk -F'"' '/^TRAEFIK_CHART_VERSION=/{print $2}' scripts/deploy-platform.sh)"
+          helm repo add --force-update traefik https://traefik.github.io/charts >/dev/null
+          helm template traefik traefik/traefik --version "${traefik_ver}" -n traefik \
+            -f services/infra/traefik/values.yaml -f local/traefik.values.example.yaml >/dev/null || status=1
+          exit "${status}"

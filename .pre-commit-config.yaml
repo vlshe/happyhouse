@@ -1,0 +1,49 @@
+# Run all checks: pre-commit run --all-files
+# Vendored third-party material (.specify/, speckit-* skills, k3s-ansible roles) keeps upstream formatting.
+exclude: ^(\.specify/|\.agents/skills/speckit-|ansible/k3s-ansible/(roles|collections|meta)/)
+
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: end-of-file-fixer
+        exclude: ^ansible/k3s-ansible/(LICENSE|\.gitattributes)$
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+        args: [-x]
+
+  - repo: https://github.com/adrienverge/yamllint
+    rev: v1.38.0
+    hooks:
+      - id: yamllint
+        args: [--strict]
+
+  - repo: https://github.com/DavidAnson/markdownlint-cli2
+    rev: v0.24.2
+    hooks:
+      - id: markdownlint-cli2
+        language_version: "22.22.2"
+
+  - repo: https://github.com/lycheeverse/lychee
+    rev: lychee-v0.24.2
+    hooks:
+      - id: lychee
+        args: [--no-progress, --offline, --include-fragments]
+        files: \.md$
+
+  - repo: local
+    hooks:
+      - id: terraform-fmt
+        name: terraform fmt
+        entry: terraform fmt -check -diff -recursive terraform
+        language: system
+        files: \.(tf|tfvars)$
+        pass_filenames: false

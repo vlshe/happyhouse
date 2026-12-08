@@ -1,0 +1,15 @@
+# Configuration of markdownlint-cli2.
+config:
+  default: true
+  MD013: false
+  MD024:
+    siblings_only: true
+  MD060: false
+
+# Vendored third-party material keeps its upstream formatting.
+ignores:
+  - ".specify/**"
+  - ".agents/skills/speckit-**"
+  - "ansible/k3s-ansible/roles/**"
+  - "ansible/k3s-ansible/collections/**"
+  - "**/charts/**"
