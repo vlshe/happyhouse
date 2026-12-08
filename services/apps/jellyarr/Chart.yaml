@@ -1,0 +1,6 @@
+apiVersion: v2
+name: jellyarr
+description: A unified Helm chart for the Jellyarr media automation stack (Sonarr, Radarr, Prowlarr, Bazarr, Jellyseerr, qBittorrent)
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

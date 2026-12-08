@@ -1,0 +1,60 @@
+global:
+  nfs:
+    server: "10.0.2.99"
+    mediaPath: "/media"
+    downloadsPath: "/Tank"
+  securityContext:
+    runAsUser: 1000
+    runAsGroup: 3002
+    fsGroup: 3002
+  storageClass: "nfs-appdata-csi"
+  nodeSelector:
+    kubernetes.io/hostname: k3s-agent-1
+
+sonarr:
+  enabled: true
+  image: "lscr.io/linuxserver/sonarr:latest"
+  port: 8989
+  hosts:
+    - sonarr.example.com
+  pvcSize: 5Gi
+
+radarr:
+  enabled: true
+  image: "lscr.io/linuxserver/radarr:latest"
+  port: 7878
+  hosts:
+    - radarr.example.com
+  pvcSize: 5Gi
+
+prowlarr:
+  enabled: true
+  image: "lscr.io/linuxserver/prowlarr:latest"
+  port: 9696
+  hosts:
+    - prowlarr.example.com
+  pvcSize: 2Gi
+
+bazarr:
+  enabled: true
+  image: "lscr.io/linuxserver/bazarr:latest"
+  port: 6767
+  hosts:
+    - bazarr.example.com
+  pvcSize: 2Gi
+
+jellyseerr:
+  enabled: true
+  image: "fallenbagel/jellyseerr:latest"
+  port: 5055
+  hosts:
+    - jellyseerr.example.com
+  pvcSize: 5Gi
+
+qbittorrent:
+  enabled: true
+  image: "lscr.io/linuxserver/qbittorrent:latest"
+  port: 8080
+  hosts:
+    - qbittorrent.example.com
+  pvcSize: 5Gi

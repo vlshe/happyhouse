@@ -1,0 +1,19 @@
+{{- if .Values.actualServer.ingress.subdomain }}
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: {{ include "actual-budget.fullname" . }}-server
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ include "actual-budget.name" . }}-server
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`{{ .Values.actualServer.ingress.subdomain }}.{{ .Values.global.domain }}`)
+      kind: Rule
+      services:
+        - name: {{ include "actual-budget.fullname" . }}-server
+          port: {{ .Values.actualServer.service.port }}
+{{- end }}

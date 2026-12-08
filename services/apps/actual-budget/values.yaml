@@ -1,0 +1,34 @@
+global:
+  domain: example.com
+
+actualServer:
+  image:
+    repository: actualbudget/actual-server
+    tag: latest
+  service:
+    port: 5006
+  persistence:
+    enabled: true
+    size: 2Gi
+    # storageClass: "nfs-client" # Uncomment to specify a class, otherwise uses default
+  ingress:
+    subdomain: budget
+
+actualHttpApi:
+  enabled: true
+  image:
+    repository: jhonderson/actual-http-api
+    tag: latest
+  service:
+    port: 5007
+  ingress:
+    subdomain: budget-api
+
+infisical:
+  hostAPI: http://infisical-backend.infisical.svc.cluster.local:8080/api
+  # projectId comes from services/infra/infisical-happyhouse.yaml and local/infisical.yaml.
+  envSlug: "dev"
+  secretsPath: "/actual-budget"
+
+managedSecret:
+  name: actual-budget-api-secret

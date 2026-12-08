@@ -1,0 +1,19 @@
+{{- if .Values.actualServer.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "actual-budget.fullname" . }}-server-data
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ include "actual-budget.name" . }}-server
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.actualServer.persistence.size }}
+  {{- if .Values.actualServer.persistence.storageClass }}
+  storageClassName: {{ .Values.actualServer.persistence.storageClass }}
+  {{- end }}
+{{- end }}

@@ -1,0 +1,103 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jellyseerr
+  namespace: media
+  labels:
+    app.kubernetes.io/name: jellyseerr
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: jellyseerr
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: jellyseerr
+    spec:
+      securityContext:
+        runAsUser: {{ .Values.global.securityContext.runAsUser }}
+        runAsGroup: {{ .Values.global.securityContext.runAsGroup }}
+        fsGroup: {{ .Values.global.securityContext.fsGroup }}
+      nodeSelector:
+        {{- toYaml .Values.global.nodeSelector | nindent 8 }}
+      initContainers:
+        - name: migrate-config
+          image: busybox:latest
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+          command:
+            - /bin/sh
+            - -c
+            - |
+              if [ ! -f /config-local/.migrated ]; then
+                echo "Migrating config from NFS to local storage..."
+                find /config-nfs -mindepth 1 -maxdepth 1 \
+                  ! -name 'MediaCover' \
+                  ! -name 'Backups' \
+                  ! -name 'backup' \
+                  ! -name 'cache' \
+                  -exec cp -aP {} /config-local/ \;
+                chown -R 1000:3002 /config-local
+                touch /config-local/.migrated
+                echo "Migration complete."
+              fi
+          volumeMounts:
+            - name: config-local
+              mountPath: /config-local
+            - name: config-nfs
+              mountPath: /config-nfs
+      containers:
+        - name: jellyseerr
+          image: {{ .Values.jellyseerr.image | quote }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: {{ .Values.jellyseerr.port }}
+              protocol: TCP
+          volumeMounts:
+            - name: config-local
+              mountPath: /app/config
+            - name: config-nfs
+              mountPath: /app/config/cache
+              subPath: cache
+      volumes:
+        - name: config-local
+          persistentVolumeClaim:
+            claimName: jellyseerr-config-local-pvc
+        - name: config-nfs
+          persistentVolumeClaim:
+            claimName: jellyseerr-config-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jellyseerr
+  namespace: media
+  labels:
+    app.kubernetes.io/name: jellyseerr
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ .Values.jellyseerr.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    app.kubernetes.io/name: jellyseerr
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: jellyseerr-ingress
+  namespace: media
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: {{ range $i, $host := .Values.jellyseerr.hosts }}{{ if $i }} || {{ end }}Host(`{{ $host }}`){{ end }}
+      kind: Rule
+      services:
+        - name: jellyseerr
+          port: {{ .Values.jellyseerr.port }}

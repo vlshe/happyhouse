@@ -1,0 +1,9 @@
+# Patterns to ignore when building packages.
+.git
+~*
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.tmp
+*.log
