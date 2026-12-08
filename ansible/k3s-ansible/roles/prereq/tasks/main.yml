@@ -1,0 +1,133 @@
+---
+- name: Wait for cloud-init to complete
+  ansible.builtin.raw: cloud-init status --wait
+  ignore_unreachable: true
+  ignore_errors: true
+
+- name: Re-establish connection after potential cloud-init sshd restart
+  ansible.builtin.wait_for_connection:
+    timeout: 300
+    delay: 10
+
+- name: Ensure cloud-init has finished completely
+  ansible.builtin.command: cloud-init status --wait
+  changed_when: false
+
+- name: Reset SSH connection to clear stale sockets
+  ansible.builtin.meta: reset_connection
+
+- name: Gather facts now that cloud-init is done
+  ansible.builtin.setup:
+
+- name: Enforce minimum Ansible version
+  ansible.builtin.assert:
+    that:
+      - ansible_version.full is version('2.14', '>=')
+    msg: "Minimum ansible-core version required is 2.14"
+
+- name: Disable swap immediately
+  ansible.builtin.command: swapoff -a
+  when: ansible_swaptotal_mb > 0
+  changed_when: true
+
+- name: Disable swap in fstab
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^([^#].*?\sswap\s+.*)$'
+    replace: '# \1'
+
+
+
+# - name: Disable IPv6 entirely via sysctl
+#   ansible.posix.sysctl:
+#     name: "{{ item }}"
+#     value: "1"
+#     state: present
+#     reload: true
+#   loop:
+#     - net.ipv6.conf.all.disable_ipv6
+#     - net.ipv6.conf.default.disable_ipv6
+#     - net.ipv6.conf.lo.disable_ipv6
+#   register: ipv6_disabled
+
+- name: Install Cloud-Init and Storage Prerequisites
+  ansible.builtin.apt:
+    name:
+      - qemu-guest-agent
+      - nfs-common
+      - bridge-utils
+    state: present
+    update_cache: yes
+  register: packages_installed
+
+- name: Load br_netfilter module
+  community.general.modprobe:
+    name: br_netfilter
+    state: present
+
+- name: Ensure br_netfilter persists on reboot
+  ansible.builtin.copy:
+    content: "br_netfilter"
+    dest: /etc/modules-load.d/k3s-br_netfilter.conf
+    mode: "0644"
+
+- name: Reboot to apply OS changes
+  ansible.builtin.reboot:
+    msg: "Rebooting to apply networking and swap changes"
+    pre_reboot_delay: 5
+    reboot_timeout: 600
+  when: packages_installed.changed
+
+- name: Enable IPv4 forwarding
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: "1"
+    state: present
+    reload: true
+
+- name: Populate service facts
+  ansible.builtin.service_facts:
+
+- name: Gather the package facts
+  ansible.builtin.package_facts:
+    manager: auto
+
+# Iptables check (Specific to Debian/K3s compatibility)
+- name: If iptables v1.8.0-1.8.4, warn user
+  when:
+    - ansible_facts.packages['iptables'] is defined
+    - ansible_facts.packages['iptables'][0]['version'] is version('1.8.5', '<')
+    - ansible_facts.packages['iptables'][0]['version'] is version('1.7.9', '>')
+  ansible.builtin.fail:
+    msg:
+      - "Warning: Iptables {{ ansible_facts.packages['iptables'][0]['version'] }} found."
+      - "Add '--prefer-bundled-bin' to extra_server_args to fix potential K3s networking bugs."
+  ignore_errors: true
+
+- name: Setup K3s directory and manifests
+  block:
+    - name: Ensure K3s directory exists
+      ansible.builtin.file:
+        path: "/etc/rancher/k3s"
+        mode: "0755"
+        state: directory
+
+    - name: Create custom resolv.conf
+      ansible.builtin.copy:
+        content: "nameserver 10.0.3.1\noptions ndots:1\n"
+        dest: "/etc/rancher/k3s/resolv.conf"
+        mode: "0644"
+
+    - name: Ensure K3s manifests directory exists
+      ansible.builtin.file:
+        path: "/var/lib/rancher/k3s/server/manifests"
+        mode: "0700"
+        state: directory
+        recurse: yes
+
+    - name: Setup optional private registry configuration
+      when: registries_config_yaml is defined
+      ansible.builtin.copy:
+        content: "{{ registries_config_yaml }}"
+        dest: "/etc/rancher/k3s/registries.yaml"
+        mode: "0644"

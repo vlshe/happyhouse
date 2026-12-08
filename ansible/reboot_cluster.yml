@@ -1,0 +1,47 @@
+---
+- name: Stop K3s workloads gracefully
+  hosts: k3s_cluster
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Stop K3s agent service on agent nodes
+      systemd:
+        name: k3s-agent
+        state: stopped
+      when: inventory_hostname in groups['agent'] | default([])
+      ignore_errors: true
+
+    - name: Stop K3s server service on server nodes
+      systemd:
+        name: k3s
+        state: stopped
+      when: inventory_hostname in groups['server'] | default([])
+      ignore_errors: true
+
+- name: Reboot K3s Server Node
+  hosts: server
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Reboot server node
+      reboot:
+        reboot_timeout: 300
+    - name: Ensure K3s server service is running
+      systemd:
+        name: k3s
+        state: started
+        enabled: true
+
+- name: Reboot K3s Agent Node
+  hosts: agent
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Reboot agent node
+      reboot:
+        reboot_timeout: 300
+    - name: Ensure K3s agent service is running
+      systemd:
+        name: k3s-agent
+        state: started
+        enabled: true

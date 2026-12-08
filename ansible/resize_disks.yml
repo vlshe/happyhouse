@@ -1,0 +1,25 @@
+---
+- name: Resize Guest-side Root Partition
+  hosts: k3s_cluster
+  become: true
+  tasks:
+    - name: Install cloud-guest-utils (growpart)
+      apt:
+        name: cloud-guest-utils
+        state: present
+        update_cache: true
+
+    - name: Expand root partition (sda)
+      command: growpart /dev/sda 1
+      register: growpart_out
+      failed_when:
+        - growpart_out.rc != 0
+        - "'NOCHANGE' not in growpart_out.stdout"
+      changed_when: "'CHANGED' in growpart_out.stdout"
+
+    - name: Expand EXT4 filesystem
+      command: resize2fs /dev/sda1
+      register: resize2fs_out
+      changed_when:
+        - "'Nothing to do' not in resize2fs_out.stderr"
+        - "'Already at' not in resize2fs_out.stderr"
