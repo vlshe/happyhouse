@@ -1,0 +1,9 @@
+apiVersion: v2
+name: monitoring-stack
+description: Monitoring stack for K3s (Grafana/Prometheus)
+type: application
+version: 0.1.0
+dependencies:
+  - name: kube-prometheus-stack
+    version: "82.18.0"
+    repository: https://prometheus-community.github.io/helm-charts

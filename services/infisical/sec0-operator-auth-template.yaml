@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: infisical-auth-token
+  namespace: infisical
+type: Opaque
+stringData:
+  clientId: ${SEC0_INFISICAL_CLIENT_ID}
+  clientSecret: ${SEC0_INFISICAL_CLIENT_SECRET}

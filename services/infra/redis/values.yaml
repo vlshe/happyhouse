@@ -1,0 +1,19 @@
+redis:
+  image:
+    digest: "sha256:1d391b67aeec1254d333aa2640bca526e7d7026e93b2035ccfbc62f7a7a8c248"
+  architecture: standalone
+  auth:
+    enabled: true
+    existingSecret: "sec0-infra-redis"
+    existingSecretPasswordKey: "redis-password"
+  master:
+    resources:
+      requests:
+        memory: 32Mi
+        cpu: 25m
+      limits:
+        memory: 192Mi
+        cpu: 250m
+    persistence:
+      enabled: true
+      existingClaim: "infra-redis-pvc"

@@ -1,0 +1,4 @@
+server: "10.0.2.99"
+appdata_share: "/appdata"
+media_share: "/media"
+colddata_share: "/Tank"

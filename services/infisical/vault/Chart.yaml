@@ -1,0 +1,9 @@
+apiVersion: v2
+name: vault
+description: Infisical secret zero vault
+type: application
+version: 0.1.0
+dependencies:
+  - name: infisical
+    version: "0.4.2"
+    repository: https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/

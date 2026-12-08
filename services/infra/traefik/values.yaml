@@ -1,0 +1,71 @@
+# Traefik v3 Helm Chart Values - Internal Ingress (No TLS)
+# Configured to work behind the edge proxy: Traefik in an LXC container on the Proxmox host (10.0.2.10)
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+deployment:
+  enabled: true
+  kind: Deployment
+  replicas: 1 # Resource efficiency for 12GB RAM node
+
+service:
+  enabled: true
+  type: LoadBalancer
+  annotations:
+    # This IP is managed by kube-vip in your VLAN 30
+    metallb.universe.tf/loadBalancerIPs: "10.0.3.22"
+  spec:
+    loadBalancerIP: "10.0.3.22"
+
+ports:
+  web:
+    port: 8000
+    exposedPort: 80
+    expose:
+      default: true
+  websecure: null
+
+ingressRoute:
+  dashboard:
+    enabled: true
+    matchRule: Host(`traefik-dash.example.com`) || Host(`10.0.3.22`)
+    entryPoints: ["web"]
+    middlewares:
+      - name: dashboard-redirect
+
+logs:
+  general:
+    level: INFO
+  access:
+    enabled: true
+
+providers:
+  kubernetesCRD:
+    enabled: true
+    allowCrossNamespace: true
+  kubernetesIngress:
+    enabled: true
+    publishedService:
+      enabled: true
+
+extraObjects:
+  - apiVersion: traefik.io/v1alpha1
+    kind: Middleware
+    metadata:
+      name: dashboard-redirect
+      namespace: traefik
+    spec:
+      redirectRegex:
+        regex: "^https?://[^/]+/dashboard$"
+        replacement: "/dashboard/"
+        permanent: true
+
+# Resource limits to respect the 12GB RAM constraint
+resources:
+  requests:
+    cpu: "100m"
+    memory: "128Mi"
+  limits:
+    cpu: "300m"
+    memory: "256Mi"

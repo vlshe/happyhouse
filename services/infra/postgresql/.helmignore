@@ -1,0 +1,17 @@
+# Patterns to ignore when building packages.
+.git/
+.gitignore
+.bzr/
+.bzrignore
+.hg/
+.hgignore
+.svn/
+bower_components/
+node_modules/
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

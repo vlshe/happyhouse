@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: media-pv
+spec:
+  capacity:
+    storage: 6Ti # Matches DAS size
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain # CRITICAL
+  csi:
+    driver: nfs.csi.k8s.io
+    volumeHandle: omv-media-nfs-share # A unique ID for K8s tracking
+    volumeAttributes:
+      server: {{ .Values.server }}
+      share: {{ .Values.media_share }}
+      # subDir: movies            # Your PRE-EXISTING folder name
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: media-pvc
+  namespace: default
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 6Ti
+  volumeName: media-pv # Matches the PV name exactly
+  storageClassName: ""             # Empty string tells K8s NOT to auto-create a folder

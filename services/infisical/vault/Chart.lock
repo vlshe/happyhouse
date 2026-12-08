@@ -1,0 +1,6 @@
+dependencies:
+- name: infisical
+  repository: https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/
+  version: 0.4.2
+digest: sha256:b237691f2c357a9fa8a231c5f4b256e16717c53f74d2cef255d83d61d35efd39
+generated: "2026-12-08T00:46:15.524510146+02:00"

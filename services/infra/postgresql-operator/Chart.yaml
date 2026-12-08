@@ -1,0 +1,6 @@
+apiVersion: v2
+name: postgresql-operator
+description: PostgreSQL provisioning via Crossplane provider-sql (requires Crossplane in namespace)
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

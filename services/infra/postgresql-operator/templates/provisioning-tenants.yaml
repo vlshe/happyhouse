@@ -1,0 +1,88 @@
+{{- if .Values.provisioning.enabled }}
+{{- range $tenantKey, $tenant := .Values.tenants }}
+{{- if or (not $.Values.infisical.projectId) (eq $.Values.infisical.projectId "00000000-0000-0000-0000-000000000000") }}
+{{- fail "Set a real infisical.projectId in local/infisical.yaml (or pass --set infisical.projectId=...)" }}
+{{- end }}
+---
+apiVersion: secrets.infisical.com/v1alpha1
+kind: InfisicalSecret
+metadata:
+  name: pg-sync-{{ $tenantKey | replace "_" "-" }}
+  namespace: {{ $tenant.secretNamespace }}
+spec:
+  hostAPI: {{ $.Values.infisical.hostAPI }}
+  syncConfig:
+    resyncInterval: "60s"
+  authentication:
+    universalAuth:
+      credentialsRef:
+        secretName: {{ $.Values.infisical.authSecretName }}
+        secretNamespace: {{ $.Values.infisical.authSecretNamespace }}
+      secretsScope:
+        projectId: {{ $.Values.infisical.projectId | quote }}
+        envSlug: {{ $.Values.infisical.envSlug | quote }}
+        secretsPath: {{ $tenant.infisicalPath | default "/" | quote }}
+  managedKubeSecretReferences:
+    - secretName: {{ $tenant.secretName }}
+      secretNamespace: {{ $tenant.secretNamespace }}
+      creationPolicy: Orphan
+      template:
+        includeAllSecrets: false
+        data:
+          host: "postgresql.infra.svc.cluster.local"
+          externalHost: "10.0.3.23"
+          port: "5432"
+          username: {{ $tenant.role | quote }}
+          password: "{{ printf "{{ .%s.Value }}" $tenant.infisicalPasswordKey }}"
+{{- if $tenant.primaryDatabase }}
+          database: {{ $tenant.primaryDatabase | quote }}
+{{- end }}
+---
+apiVersion: postgresql.sql.crossplane.io/v1alpha1
+kind: Role
+metadata:
+  name: {{ $tenant.role | replace "_" "-" }}
+  annotations:
+    crossplane.io/external-name: {{ $tenant.role }}
+spec:
+  forProvider:
+    passwordSecretRef:
+      name: {{ $tenant.secretName }}
+      namespace: {{ $tenant.secretNamespace }}
+      key: password
+    privileges:
+      login: true
+  providerConfigRef:
+    name: {{ $.Values.providerConfig.name }}
+{{- range $db := $tenant.databases }}
+---
+apiVersion: postgresql.sql.crossplane.io/v1alpha1
+kind: Database
+metadata:
+  name: {{ $db | replace "_" "-" }}
+  annotations:
+    crossplane.io/external-name: {{ $db }}
+spec:
+  forProvider:
+    owner: {{ $tenant.role }}
+    encoding: UTF8
+  providerConfigRef:
+    name: {{ $.Values.providerConfig.name }}
+---
+apiVersion: postgresql.sql.crossplane.io/v1alpha1
+kind: Grant
+metadata:
+  name: {{ $db | replace "_" "-" }}-{{ $tenant.role | replace "_" "-" }}-grant
+spec:
+  forProvider:
+    databaseRef:
+      name: {{ $db | replace "_" "-" }}
+    roleRef:
+      name: {{ $tenant.role | replace "_" "-" }}
+    privileges:
+      - ALL
+  providerConfigRef:
+    name: {{ $.Values.providerConfig.name }}
+{{- end }}
+{{- end }}
+{{- end }}

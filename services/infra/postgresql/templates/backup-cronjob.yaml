@@ -1,0 +1,76 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgresql-backups-pvc
+  namespace: infra
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: nfs-appdata-csi
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgresql-nightly-backup
+  namespace: infra
+spec:
+  schedule: "15 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          initContainers:
+            - name: init-perms
+              image: registry-1.docker.io/bitnami/postgresql@sha256:7651d7f24aad83fe68a222f7f20eded10d325c96ebee285ca5bf8162eddcba64
+              securityContext:
+                runAsUser: 0
+                runAsGroup: 0
+              command:
+                - /bin/bash
+                - -ec
+                - |
+                  chown 1001:1001 /backups
+                  chmod 0700 /backups
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+          containers:
+            - name: pg-backup
+              image: registry-1.docker.io/bitnami/postgresql@sha256:7651d7f24aad83fe68a222f7f20eded10d325c96ebee285ca5bf8162eddcba64
+              securityContext:
+                runAsUser: 1001
+                runAsGroup: 1001
+                runAsNonRoot: true
+              env:
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: sec0-infra-pg
+                      key: postgres-password
+              command:
+                - /bin/bash
+                - -ec
+                - |
+                  umask 0077
+                  TS=$(date +%Y%m%d-%H%M%S)
+                  DEST="/backups/${TS}"
+                  mkdir -p "${DEST}"
+                  pg_dumpall -h postgresql.infra.svc.cluster.local -U postgres --globals-only > "${DEST}/globals.sql"
+                  for DB in $(psql -h postgresql.infra.svc.cluster.local -U postgres -Atc "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres'"); do
+                    pg_dump -Fc -h postgresql.infra.svc.cluster.local -U postgres "${DB}" -f "${DEST}/${DB}.dump"
+                  done
+                  find /backups -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} +
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: postgresql-backups-pvc

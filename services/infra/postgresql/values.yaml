@@ -1,0 +1,39 @@
+postgresql:
+  image:
+    digest: "sha256:7651d7f24aad83fe68a222f7f20eded10d325c96ebee285ca5bf8162eddcba64"
+  global:
+    postgresql:
+      auth:
+        database: "infisical"
+        username: "infisical"
+        password: "placeholder-bypass"
+        postgresPassword: "placeholder-bypass"
+        existingSecret: "sec0-infra-pg"
+        secretKeys:
+          adminPasswordKey: "postgres-password"
+          userPasswordKey: "infisical-password"
+  primary:
+    extendedConfiguration: |
+      max_connections = 150
+      shared_buffers = 256MB
+      work_mem = 8MB
+      maintenance_work_mem = 64MB
+      password_encryption = 'scram-sha-256'
+    pgHbaConfiguration: |
+      local all all trust
+      host all all 127.0.0.1/32 scram-sha-256
+      host all all ::1/128 scram-sha-256
+      host all all 10.42.0.0/16 scram-sha-256
+      host all all 10.0.3.0/24 scram-sha-256
+      host all all 10.0.2.0/24 scram-sha-256
+    resources:
+      requests:
+        memory: 256Mi
+        cpu: 250m
+      limits:
+        memory: 1Gi
+        cpu: 1000m
+    persistence:
+      enabled: true
+      storageClass: "local-path"
+      size: 20Gi

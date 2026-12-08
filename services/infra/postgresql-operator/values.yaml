@@ -1,0 +1,16 @@
+provisioning:
+  enabled: true
+
+providerConfig:
+  name: default
+  secretName: sec0-infra-pg
+  secretNamespace: infra
+
+infisical:
+  hostAPI: http://infisical-backend.infisical.svc.cluster.local:8080/api
+  # projectId comes from services/infra/infisical-happyhouse.yaml and local/infisical.yaml.
+  envSlug: "dev"
+  authSecretName: infisical-auth-token
+  authSecretNamespace: infisical
+
+tenants: {}

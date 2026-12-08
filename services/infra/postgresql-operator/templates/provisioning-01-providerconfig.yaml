@@ -1,0 +1,13 @@
+{{- if .Values.provisioning.enabled }}
+apiVersion: postgresql.sql.crossplane.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: {{ .Values.providerConfig.name }}
+spec:
+  sslMode: disable
+  credentials:
+    source: PostgreSQLConnectionSecret
+    connectionSecretRef:
+      name: {{ .Values.providerConfig.secretName }}
+      namespace: {{ .Values.providerConfig.secretNamespace }}
+{{- end }}

@@ -1,0 +1,5 @@
+# Single source of truth for the Infisical project of all charts.
+# The zero UUID is a placeholder. Set the real project ID in local/infisical.yaml (see local/README.md).
+infisical:
+  projectId: "00000000-0000-0000-0000-000000000000"
+  envSlug: dev

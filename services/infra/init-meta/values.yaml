@@ -1,0 +1,5 @@
+# Default values for init-meta.
+# This chart is intended to be deployed after K3s is up.
+
+# This chart sets no values of its own.
+# scripts/deploy-platform.sh sets the values of the subchart nfs-storage.

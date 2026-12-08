@@ -1,0 +1,33 @@
+infisical:
+  postgresql:
+    enabled: false
+  redis:
+    enabled: false
+  mongodb:
+    enabled: false
+
+  backend:
+    replicaCount: 1
+    kubeSecretRef: "sec0-infisical-keys"
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: kubernetes.io/hostname
+                  operator: In
+                  values:
+                    - k3s-server-1
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 1Gi
+
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hostName: vault.example.com
+    tls: []

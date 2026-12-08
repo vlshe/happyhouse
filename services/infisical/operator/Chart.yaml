@@ -1,0 +1,10 @@
+apiVersion: v2
+name: operator
+description: Infisical Secrets Operator
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+dependencies:
+  - name: secrets-operator
+    repository: "https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/"
+    version: "0.10.29"

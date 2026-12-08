@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: sec0-infisical-keys
+  namespace: infisical
+type: Opaque
+stringData:
+  DB_CONNECTION_URI: postgresql://infisical:${SEC0_POSTGRES_INFISICAL_PASSWORD}@postgresql.infra.svc.cluster.local:5432/infisical
+  db-connection-uri: postgresql://infisical:${SEC0_POSTGRES_INFISICAL_PASSWORD}@postgresql.infra.svc.cluster.local:5432/infisical
+  REDIS_URL: redis://:${SEC0_REDIS_PASSWORD}@redis-master.infra.svc.cluster.local:6379
+  AUTH_SECRET: ${SEC0_INFISICAL_AUTH_SECRET}
+  ENCRYPTION_KEY: ${SEC0_INFISICAL_ENCRYPTION_KEY}
+  SITE_URL: ${INFISICAL_SITE_URL}
+  NODE_OPTIONS: "--max-old-space-size=768"

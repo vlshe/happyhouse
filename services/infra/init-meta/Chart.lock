@@ -1,0 +1,9 @@
+dependencies:
+- name: nfs-csi
+  repository: file://../nfs-csi
+  version: 0.1.0
+- name: nfs-storage
+  repository: file://../nfs-storage
+  version: 0.1.0
+digest: sha256:89358b4589d773f8a6cd4ee36c26105346c58ddabc2e30efe394673f0ebbae7c
+generated: "2026-12-07T23:58:44.640972814+02:00"

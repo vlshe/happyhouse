@@ -1,0 +1,41 @@
+kube-prometheus-stack:
+  prometheus:
+    prometheusSpec:
+      serviceMonitorSelectorNilUsesHelmValues: false
+      podMonitorSelectorNilUsesHelmValues: false
+      retention: 10d
+      retentionSize: 10GiB
+      storageSpec:
+        volumeClaimTemplate:
+          spec:
+            storageClassName: local-path
+            accessModes: ["ReadWriteOnce"]
+            resources:
+              requests:
+                storage: 10Gi
+      nodeSelector:
+        kubernetes.io/hostname: k3s-agent-1
+
+  grafana:
+    persistence:
+      enabled: true
+      storageClassName: local-path
+      size: 2Gi
+    ingress:
+      enabled: true
+      ingressClassName: traefik
+      hosts:
+        - grafana.example.com
+      path: /
+      pathType: Prefix
+
+  alertmanager:
+    alertmanagerSpec:
+      storage:
+        volumeClaimTemplate:
+          spec:
+            storageClassName: local-path
+            accessModes: ["ReadWriteOnce"]
+            resources:
+              requests:
+                storage: 1Gi

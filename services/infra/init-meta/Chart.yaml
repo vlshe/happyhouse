@@ -1,0 +1,10 @@
+apiVersion: v2
+name: init-meta
+version: 1.0.0
+dependencies:
+  - name: nfs-csi
+    version: 0.1.0
+    repository: "file://../nfs-csi"
+  - name: nfs-storage
+    version: 0.1.0
+    repository: "file://../nfs-storage"
