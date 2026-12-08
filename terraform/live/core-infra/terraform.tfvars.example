@@ -1,0 +1,7 @@
+# Copy this file to terraform.tfvars and set the real values. Git ignores terraform.tfvars.
+# Shared values are in ../global.tfvars (see ../global.tfvars.example).
+# Secrets come from the environment. Run `source .env` in the repository root first:
+#   TF_VAR_proxmox_api_token_id, TF_VAR_proxmox_api_token_secret
+
+# Set to true only for a Proxmox host with a self-signed certificate.
+proxmox_tls_insecure = true

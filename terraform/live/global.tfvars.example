@@ -1,0 +1,16 @@
+# Shared values for live/core-infra and live/k3s.
+# Copy to terraform/live/global.tfvars (gitignored) and link into each stack:
+#   ln -s ../global.tfvars terraform/live/core-infra/global.auto.tfvars
+#   ln -s ../global.tfvars terraform/live/k3s/global.auto.tfvars
+
+# Proxmox API base URL (without /api2/json).
+proxmox_api_url = "https://10.0.2.3:8006"
+
+# Proxmox node name.
+proxmox_sdn_node = "pve"
+
+# Proxmox host IP for core-infra SSH steps.
+proxmox_host_ip = "10.0.2.3"
+
+# SSH user on Proxmox (core-infra) and cloud-init user on VMs (k3s).
+ciuser = "root"

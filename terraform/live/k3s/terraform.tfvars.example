@@ -1,0 +1,43 @@
+# Copy this file to terraform.tfvars and set the real values. Git ignores terraform.tfvars.
+# Shared values are in ../global.tfvars (see ../global.tfvars.example).
+# Secrets come from the environment. Run `source .env` in the repository root first:
+#   TF_VAR_proxmox_api_token_id, TF_VAR_proxmox_api_token_secret,
+#   TF_VAR_vm_password, TF_VAR_ssh_public_key, TF_VAR_k3s_token
+
+# Set to true only for a Proxmox host with a self-signed certificate.
+proxmox_tls_insecure = true
+
+# bridge, gw_ip, subnet_base, dns_servers, and dns_domain come from global_vars.yml.
+# The stack replaces the values that you set here for these keys.
+proxmox = {
+  target_node = "pve"
+  bridge      = "k3snet"
+  storage     = "local-lvm"
+  gw_ip       = "10.0.3.1"
+  cidr_bits   = 24
+  subnet_base = "10.0.3."
+}
+
+clone_template_id = 9001
+disk_size_gb      = 32
+
+# memory_mb is the maximum memory. memory_min_mb is the ballooning minimum.
+node_groups = {
+  server = {
+    count         = 1
+    prefix        = "k3s-server"
+    cores         = 2
+    memory_mb     = 4096
+    memory_min_mb = 2048
+    ip_start      = 21
+  }
+  agent = {
+    count         = 1
+    prefix        = "k3s-agent"
+    cores         = 2
+    memory_mb     = 5120
+    memory_min_mb = 2048
+    ip_start      = 31
+    disk_size_gb  = 100
+  }
+}
