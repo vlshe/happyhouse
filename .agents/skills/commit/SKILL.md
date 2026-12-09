@@ -1,6 +1,6 @@
 ---
 name: commit
-description: ALWAYS use this skill when committing code changes — never commit directly without it. Creates commits in conventional commit format with optional spec references. Trigger on any commit, git commit, save changes, or commit message task.
+description: ALWAYS use this skill when committing code changes — never commit directly without it. Creates commits in conventional commit format without AI or SDD trailers. Trigger on any commit, git commit, save changes, or commit message task.
 ---
 
 # Commit Messages
@@ -56,23 +56,21 @@ Keep all lines under 100 characters. Scope and footer are optional.
 
 ## Footer References
 
-- **Active Spec (`SDD-NNN`):** When committing work for an active feature folder in `specs/NNN-name/`, include `SDD-NNN` in the footer. Omit `SDD-NNN` when no spec folder applies (maintenance, bugfixes, CI, or documentation updates).
 - **Issue References:** Use `Fixes #123` or `Refs #123` when applicable.
+- **Forbidden trailers:** Never add `Co-Authored-By`, `SDD-###`, or AI attribution trailers to commit messages.
 
 ## Examples
 
-### Feature with active spec
+### Feature commit
 
 ```text
 feat(apps): Add qBittorrent deployment to media stack
 
 Deploy qBittorrent in the media namespace with dynamic NFS config
 storage and downloads subPath mount behind Traefik IngressRoute.
-
-SDD-021
 ```
 
-### Maintenance fix without a spec
+### Maintenance fix
 
 ```text
 fix(scripts): Evaluate KUBE_CONTEXT after loading .env
