@@ -6,7 +6,7 @@
 #   2. Every scripts/*.sh file appears in scripts/README.md.
 #   3. Every variable in .env.example appears in docs/configuration.md (and vice versa).
 #   4. Every chart/dependency version in docs/service-catalog.md matches Chart.yaml,
-#      Chart.lock, TRAEFIK_CHART_VERSION, and CROSSPLANE_CHART_VERSION.
+#      Chart.lock, global_vars.yml, TRAEFIK_CHART_VERSION, and CROSSPLANE_CHART_VERSION.
 #   5. Every scripts/, services/, terraform/, ansible/, docs/, or local/ path in
 #      backticks in non-vendored Markdown exists (or is an expected gitignored path).
 #   6. Privacy scan: no real domain, personal path, or non-zero UUID outside upstream galaxy.yml.
@@ -180,6 +180,13 @@ else:
 cp_ver = script_constant("scripts/deploy-core-data.sh", "CROSSPLANE_CHART_VERSION")
 if not cp_ver or not re.search(r"^\|.*crossplane.*\b" + re.escape(cp_ver) + r"\b", catalog, re.M):
     fail(4, f"{CATALOG}: missing crossplane version {cp_ver}")
+
+gvars = read("global_vars.yml")
+for label, pat in (("K3s", r'^\s*version:\s*"?([^"\s]+)"?'), ("kube-vip", r'^\s*kube_vip:\s*"?([^"\s]+)"?')):
+    m = re.search(pat, gvars, re.M)
+    ver = m.group(1) if m else None
+    if not ver or not re.search(r"^\| *" + re.escape(label) + r" *\| *`" + re.escape(ver) + r"`", catalog, re.M):
+        fail(4, f"{CATALOG}: {label} version does not match global_vars.yml ({ver})")
 
 # --- Check 5: backticked repository paths exist
 PATH_RE = re.compile(r"(?<![\w./-])((?:scripts|services|terraform|ansible|docs|local)/[A-Za-z0-9_./-]*[A-Za-z0-9_/-])")

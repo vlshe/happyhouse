@@ -58,7 +58,7 @@ Defined in [`.env.example`](../.env.example); loaded from `<repo-root>/.env` (gi
 ## Terraform variables and `local/` overrides
 
 - **`terraform/live/global.tfvars`** (symlinked as `global.auto.tfvars` in both stacks): `proxmox_api_url`, `proxmox_sdn_node`, `proxmox_host_ip`, `ciuser`.
-- **`terraform/live/core-infra/terraform.tfvars`**: `proxmox_tls_insecure` (plus optional `proxmox_sdn_bridge`, default `vmbr0`).
+- **`terraform/live/core-infra/terraform.tfvars`**: `proxmox_tls_insecure`.
 - **`terraform/live/k3s/terraform.tfvars`**: `proxmox_tls_insecure`, `proxmox`, `clone_template_id` (`9001`), `disk_size_gb` (`32`), `node_groups` (`server`, `agent`).
 - **`local/*.yaml`**: Gitignored Helm overrides for real domain names and `infisical.projectId`; see [`local/README.md`](../local/README.md).
 

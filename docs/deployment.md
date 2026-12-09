@@ -61,7 +61,7 @@ Applies Phase A Secrets, then installs and waits for `redis`, `postgresql` (`10.
 
 1. Open `https://vault.<your-domain>` (routed via the edge proxy), create the admin account, organization, and project (`dev` environment).
 2. Put the project UUID into `local/infisical.yaml` (`infisical.projectId`) and `.env` (`INFISICAL_PROJECT_ID`).
-3. In Infisical, create folder `/actual-budget` with secret `ACTUAL_BUDGET_API_KEY` set to your chosen HTTP API token.
+3. In Infisical, create folder `/actual-budget` with secrets `ACTUAL_BUDGET_API_KEY` (HTTP API token) and `ACTUAL_SERVER_PASSWORD` (Actual server password).
 4. Create a Machine Identity with **Universal Auth**, grant it access to the project, and copy its Client ID and Client Secret into `.env` (`SEC0_INFISICAL_CLIENT_ID`, `SEC0_INFISICAL_CLIENT_SECRET`).
 5. Apply Phase B credentials and optionally verify sync:
 

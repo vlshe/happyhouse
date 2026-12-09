@@ -1,6 +1,16 @@
 # Example. Copy to local/monitoring.values.yaml and set the real values.
 kube-prometheus-stack:
   grafana:
+    # replicas: 0
     ingress:
       hosts:
       - grafana.example.com
+  # Optional: scale down stateful monitoring workloads to save RAM.
+  # kube-state-metrics:
+  #   replicas: 0
+  # prometheus:
+  #   prometheusSpec:
+  #     replicas: 0
+  # alertmanager:
+  #   alertmanagerSpec:
+  #     replicas: 0

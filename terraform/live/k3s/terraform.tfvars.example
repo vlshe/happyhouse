@@ -21,22 +21,22 @@ proxmox = {
 clone_template_id = 9001
 disk_size_gb      = 32
 
-# memory_mb is the maximum memory. memory_min_mb is the ballooning minimum.
+# memory_mb is the dedicated memory. memory_min_mb is the ballooning minimum (0 disables ballooning).
 node_groups = {
   server = {
     count         = 1
     prefix        = "k3s-server"
     cores         = 2
     memory_mb     = 4096
-    memory_min_mb = 2048
+    memory_min_mb = 0
     ip_start      = 21
   }
   agent = {
     count         = 1
     prefix        = "k3s-agent"
     cores         = 2
-    memory_mb     = 5120
-    memory_min_mb = 2048
+    memory_mb     = 7168
+    memory_min_mb = 0
     ip_start      = 31
     disk_size_gb  = 100
   }

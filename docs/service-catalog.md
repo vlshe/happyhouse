@@ -42,7 +42,7 @@ Central reference for live releases, pinned chart versions, cluster components, 
 | Component | Version / Tag | Source |
 |---|---|---|
 | K3s | `v1.35.2+k3s1` | [`global_vars.yml`](../global_vars.yml) (`k3s.version`) |
-| kube-vip | `v1.0.4` (`ghcr.io/kube-vip/kube-vip`) | [`global_vars.yml`](../global_vars.yml) (`versions.kube_vip`) |
+| kube-vip | `v0.7.2` (`ghcr.io/kube-vip/kube-vip`) | [`global_vars.yml`](../global_vars.yml) (`versions.kube_vip`) |
 | Crossplane `provider-sql` | `xpkg.upbound.io/crossplane-contrib/provider-sql:v0.9.0` | [`provider-sql.yaml`](../services/infra/postgresql-operator/files/provider-sql.yaml) |
 | Terraform `bpg/proxmox` | `~> 0.84` (`0.84.1` locked) | [`terraform/live/`](../terraform/README.md) |
 | Terraform `hashicorp/local` | `~> 2.5` (`2.7.0` locked in `k3s`) | [`terraform/live/k3s/main.tf`](../terraform/live/k3s/main.tf) |
@@ -55,8 +55,8 @@ Central reference for live releases, pinned chart versions, cluster components, 
 
 | Node | Role | K3s | vCPU | Memory | IP | OS / Runtime |
 |---|---|---|---|---|---|---|
-| `k3s-server-1` | Control plane + workloads | `v1.35.2+k3s1` | 2 | 3.8 GiB (4096 MB max) | `10.0.3.21` | Debian 12 / `containerd://2.1.5-k3s1` |
-| `k3s-agent-1` | Worker | `v1.35.2+k3s1` | 2 | 3.0 GiB (5120 MB max, ballooned) | `10.0.3.31` | Debian 12 / `containerd://2.1.5-k3s1` |
+| `k3s-server-1` | Control plane + workloads | `v1.35.2+k3s1` | 2 | 3.8 GiB (4096 MB fixed) | `10.0.3.21` | Debian 12 / `containerd://2.1.5-k3s1` |
+| `k3s-agent-1` | Worker | `v1.35.2+k3s1` | 2 | 6.8 GiB (7168 MB fixed) | `10.0.3.31` | Debian 12 / `containerd://2.1.5-k3s1` |
 
 ## Workstation tools
 

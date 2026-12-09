@@ -2,18 +2,18 @@
 
 ## Hardware and topology
 
-One Proxmox VE host (`pve`, 12 GB RAM ceiling) runs the two-node K3s cluster and the Traefik edge proxy LXC.
+One Proxmox VE host (`pve`, 16 GB RAM ceiling) runs the two-node K3s cluster and the Traefik edge proxy LXC.
 An OpenMediaVault NAS (`omv`) provides NFS storage on VLAN 4.
 
 | Host | Role | VLAN / IP | Sizing |
 |---|---|---|---|
-| `pve` | Proxmox VE hypervisor | VLAN 4, `10.0.2.3` | 12 GB RAM ceiling |
+| `pve` | Proxmox VE hypervisor | VLAN 4, `10.0.2.3` | 16 GB RAM ceiling |
 | Edge proxy | Traefik LXC on `pve` (outside Terraform/K3s) | VLAN 4, `10.0.2.10` | Terminates public/LAN TLS |
 | `omv` | OpenMediaVault NAS (`/appdata` NVMe; `/media`, `/Tank` HDD) | VLAN 4, `10.0.2.99` | NFSv4.1 server |
-| `k3s-server-1` | K3s control plane + workloads (VM 201) | VLAN 30, `10.0.3.21` | 2 vCPU, 4096 MB max (3.8 GiB reported), 32 GB disk |
-| `k3s-agent-1` | K3s worker node (VM 200) | VLAN 30, `10.0.3.31` | 2 vCPU, 5120 MB max (3.0 GiB ballooned), 100 GB disk |
+| `k3s-server-1` | K3s control plane + workloads (VM 201) | VLAN 30, `10.0.3.21` | 2 vCPU, 4096 MB fixed (3.8 GiB reported, ballooning disabled), 32 GB disk |
+| `k3s-agent-1` | K3s worker node (VM 200) | VLAN 30, `10.0.3.31` | 2 vCPU, 7168 MB fixed (6.8 GiB reported, ballooning disabled), 100 GB disk |
 
-Because the hypervisor is capped at 12 GB RAM, the cluster runs a single control-plane node without HA.
+Because the hypervisor is capped at 16 GB RAM, the cluster runs a single control-plane node without HA.
 
 ## Layers, namespaces, and releases
 

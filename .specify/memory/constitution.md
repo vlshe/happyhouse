@@ -10,7 +10,7 @@
 
 ### 2. Hardware and Storage Constraints
 
-- The Proxmox host (`pve`) has a 12 GB RAM ceiling. Do not add standalone VMs; deploy workloads to the K3s cluster or lightweight LXC containers.
+- The Proxmox host (`pve`) has a 16 GB RAM ceiling. Do not add standalone VMs; deploy workloads to the K3s cluster or lightweight LXC containers.
 - On the NAS (`10.0.2.99`), reserve the 8 TB cold backup drive (`/export/cold_backup`) strictly for cold backups. Never mount it for active writes, logs, databases, or downloads.
 - Place active bulk shares (`/media`, `/Tank`) on the 6 TB data drive, dynamic app configs (`/appdata`, class `nfs-appdata-csi`) on NAS NVMe storage, and latency- or lock-sensitive databases (PostgreSQL, Redis, SQLite) on node-local SSD (`local-path`).
 
@@ -31,4 +31,4 @@
 
 Amendments to this constitution require explicit owner approval and matching updates to `AGENTS.md`. This constitution takes priority over other project practices.
 
-**Version**: 2.0.0 | **Ratified**: 2026-05-18 | **Last Amended**: 2026-12-08
+**Version**: 2.0.1 | **Ratified**: 2026-05-18 | **Last Amended**: 2026-12-09
