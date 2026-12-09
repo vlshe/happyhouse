@@ -7,7 +7,7 @@ global:
 deployment:
   enabled: true
   kind: Deployment
-  replicas: 1 # Resource efficiency for 12GB RAM node
+  replicas: 1 # Resource efficiency for 16GB RAM host
 
 service:
   enabled: true
@@ -61,7 +61,7 @@ extraObjects:
         replacement: "/dashboard/"
         permanent: true
 
-# Resource limits to respect the 12GB RAM constraint
+# Resource limits to respect the 16GB RAM constraint
 resources:
   requests:
     cpu: "100m"

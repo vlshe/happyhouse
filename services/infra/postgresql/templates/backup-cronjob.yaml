@@ -26,29 +26,17 @@ spec:
       template:
         spec:
           restartPolicy: OnFailure
-          initContainers:
-            - name: init-perms
-              image: registry-1.docker.io/bitnami/postgresql@sha256:7651d7f24aad83fe68a222f7f20eded10d325c96ebee285ca5bf8162eddcba64
-              securityContext:
-                runAsUser: 0
-                runAsGroup: 0
-              command:
-                - /bin/bash
-                - -ec
-                - |
-                  chown 1001:1001 /backups
-                  chmod 0700 /backups
-              volumeMounts:
-                - name: backups
-                  mountPath: /backups
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 3002
+            fsGroup: 3002
+            runAsNonRoot: true
           containers:
             - name: pg-backup
               image: registry-1.docker.io/bitnami/postgresql@sha256:7651d7f24aad83fe68a222f7f20eded10d325c96ebee285ca5bf8162eddcba64
-              securityContext:
-                runAsUser: 1001
-                runAsGroup: 1001
-                runAsNonRoot: true
               env:
+                - name: HOME
+                  value: /tmp
                 - name: PGPASSWORD
                   valueFrom:
                     secretKeyRef:

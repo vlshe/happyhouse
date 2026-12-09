@@ -35,4 +35,9 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.managedSecret.name }}
                   key: API_KEY
+            - name: ACTUAL_SERVER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.managedSecret.name }}
+                  key: ACTUAL_SERVER_PASSWORD
 {{- end }}
