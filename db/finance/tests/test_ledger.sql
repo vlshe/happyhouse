@@ -60,7 +60,7 @@ BEGIN
   VALUES (
     v_kredo_acct_id, v_file_source_id, DATE '2026-01-06', TIMESTAMPTZ '2026-01-05 14:30:00+02',
     -52000, -4500, 'PLN',
-    'ZABKA WARSZAWA', 'ZABKA', NULL
+    'EXAMPLE SHOP', 'EXAMPLE', NULL
   );
 
   SELECT count(*) INTO v_count FROM v_actual_pending;

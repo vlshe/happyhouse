@@ -10,7 +10,7 @@ cleanup() {
 trap cleanup EXIT
 
 docker run -d --name "$CONTAINER_NAME" \
-  -e POSTGRES_PASSWORD=postgres \
+  -e POSTGRES_HOST_AUTH_METHOD=trust \
   -e POSTGRES_DB=finance \
   postgres:18-alpine >/dev/null
 
