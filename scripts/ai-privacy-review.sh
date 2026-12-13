@@ -95,6 +95,7 @@ Review the git diff below and check ONLY added/modified lines for:
 Explicitly ALLOWED (do NOT flag these):
 - example.com and 00000000-0000-0000-0000-000000000000
 - Private RFC1918 LAN addresses (10.0.2.x, 10.0.3.x, 10.x.x.x)
+- Generic cluster node names (k3s-server-*, k3s-agent-*)
 - Generic service names, Helm chart defaults, and architecture/feature descriptions
 
 Respond with EXACTLY one of these two formats and nothing else:
@@ -126,9 +127,10 @@ RESULT="$(kilo run "$FULL_INPUT" 2>&1)" || {
   exit 1
 }
 
-FIRST_LINE="$(printf '%s\n' "$RESULT" | sed '/^[[:space:]]*$/d' | head -n 1 | tr -d '\r')"
+CLEAN_RESULT="$(printf '%s\n' "$RESULT" | sed -E 's/\x1b\[[0-9;]*[a-zA-Z]//g' | tr -d '\r')"
+LAST_LINE="$(printf '%s\n' "$CLEAN_RESULT" | sed '/^[[:space:]]*$/d' | tail -n 1)"
 
-if [[ "$FIRST_LINE" == "PASS" ]]; then
+if [[ "$LAST_LINE" == "PASS" ]]; then
   echo "ai-privacy-review: PASS"
   exit 0
 fi
