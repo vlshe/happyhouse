@@ -96,6 +96,7 @@ Explicitly ALLOWED (do NOT flag these):
 - example.com and 00000000-0000-0000-0000-000000000000
 - Private RFC1918 LAN addresses (10.0.2.x, 10.0.3.x, 10.x.x.x)
 - Generic cluster node names (k3s-server-*, k3s-agent-*)
+- Numeric Linux UIDs/GIDs (runAsUser, runAsGroup, fsGroup)
 - Generic service names, Helm chart defaults, and architecture/feature descriptions
 
 Respond with EXACTLY one of these two formats and nothing else:
