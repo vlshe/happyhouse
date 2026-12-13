@@ -23,3 +23,12 @@ tenants:
     secretNamespace: n8n
     infisicalPath: /n8n
     infisicalPasswordKey: N8N_DB_PASSWORD
+  finance:
+    role: finance
+    databases:
+      - finance
+    primaryDatabase: finance
+    secretName: finance-db-secret
+    secretNamespace: n8n
+    infisicalPath: /finance
+    infisicalPasswordKey: FINANCE_DB_PASSWORD

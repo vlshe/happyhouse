@@ -31,6 +31,7 @@ ansible/k3s-ansible/vars/generated_vars.yml
 local/*
 !local/README.md
 !local/*.example.yaml
+!local/*.example.sql
 
 .kilo/
 .specify/feature.json
