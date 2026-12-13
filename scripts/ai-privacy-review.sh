@@ -7,7 +7,6 @@
 #   scripts/ai-privacy-review.sh [--staged | --range <git-range>]
 #
 # Environment variables:
-#   AI_REVIEW_CLI            Force CLI backend: "claude" or "kilo" (default: auto)
 #   SKIP_AI_PRIVACY_REVIEW=1 Bypass this check in an emergency
 set -euo pipefail
 
@@ -75,17 +74,10 @@ if [[ -z "$DIFF_CONTENT" ]]; then
   exit 0
 fi
 
-CLI="${AI_REVIEW_CLI:-}"
-if [[ -z "$CLI" ]]; then
-  if command -v claude >/dev/null 2>&1; then
-    CLI="claude"
-  elif command -v kilo >/dev/null 2>&1; then
-    CLI="kilo"
-  else
-    echo "ai-privacy-review: neither 'claude' nor 'kilo' CLI is installed." >&2
-    echo "Install one of them or set SKIP_AI_PRIVACY_REVIEW=1 to bypass." >&2
-    exit 1
-  fi
+if ! command -v kilo >/dev/null 2>&1; then
+  echo "ai-privacy-review: 'kilo' CLI is not installed." >&2
+  echo "Install kilo or set SKIP_AI_PRIVACY_REVIEW=1 to bypass." >&2
+  exit 1
 fi
 
 PROMPT="$(cat <<'EOF'
@@ -126,24 +118,13 @@ FULL_INPUT="${PROMPT}
 --- GIT DIFF ---
 ${DIFF_CONTENT}"
 
-echo "ai-privacy-review: reviewing diff with ${CLI}..."
+echo "ai-privacy-review: reviewing diff with kilo..."
 
-if [[ "$CLI" == "claude" ]]; then
-  RESULT="$(printf '%s' "$FULL_INPUT" | claude -p --no-session-persistence 2>&1)" || {
-    echo "ai-privacy-review: claude CLI failed:" >&2
-    echo "$RESULT" >&2
-    exit 1
-  }
-elif [[ "$CLI" == "kilo" ]]; then
-  RESULT="$(kilo run "$FULL_INPUT" 2>&1)" || {
-    echo "ai-privacy-review: kilo CLI failed:" >&2
-    echo "$RESULT" >&2
-    exit 1
-  }
-else
-  echo "ai-privacy-review: unsupported AI_REVIEW_CLI='$CLI' (expected 'claude' or 'kilo')" >&2
-  exit 2
-fi
+RESULT="$(kilo run "$FULL_INPUT" 2>&1)" || {
+  echo "ai-privacy-review: kilo CLI failed:" >&2
+  echo "$RESULT" >&2
+  exit 1
+}
 
 FIRST_LINE="$(printf '%s\n' "$RESULT" | sed '/^[[:space:]]*$/d' | head -n 1 | tr -d '\r')"
 
