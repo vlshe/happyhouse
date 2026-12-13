@@ -13,11 +13,11 @@ BEGIN
   SELECT id INTO v_kredo_bank_id FROM bank WHERE code = 'kredobank';
 
   INSERT INTO account (bank_id, external_id, iban, name, currency, actual_budget_id, actual_account_id)
-  VALUES (v_mono_bank_id, 'mono-test-1', 'UA000000000000000000000000101', 'Test Mono', 'UAH', '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000010')
+  VALUES (v_mono_bank_id, 'mono-test-1', 'UA000000000000000000000000101', 'Test Mono', 'UAH', '00000000-0000-0000-0000-000000000000', 'actual-account-mono-test')
   RETURNING id INTO v_mono_acct_id;
 
   INSERT INTO account (bank_id, iban, name, currency, actual_budget_id, actual_account_id)
-  VALUES (v_kredo_bank_id, 'UA000000000000000000000000102', 'Test Kredo', 'UAH', '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000020')
+  VALUES (v_kredo_bank_id, 'UA000000000000000000000000102', 'Test Kredo', 'UAH', '00000000-0000-0000-0000-000000000000', 'actual-account-kredo-test')
   RETURNING id INTO v_kredo_acct_id;
 
   INSERT INTO import_source (account_id, kind, period_start, period_end)
