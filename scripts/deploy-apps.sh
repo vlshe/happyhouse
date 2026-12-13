@@ -5,7 +5,7 @@
 # The script does not wait for the pods. Check them after the run.
 #
 # Optional: KUBE_CONTEXT, local/infisical.yaml, local/jellyarr.values.yaml,
-# local/actual-budget.values.yaml.
+# local/actual-budget.values.yaml, local/n8n.values.yaml.
 set -euo pipefail
 
 # shellcheck source=scripts/lib.sh
@@ -28,5 +28,10 @@ helm_release jellyarr media services/apps/jellyarr
 
 echo "== Step 2: Actual Budget =="
 HELM_INFISICAL=1 helm_release actual-budget default services/apps/actual-budget
+
+echo "== Step 3: n8n =="
+ensure_namespace n8n
+HELM_INFISICAL=1 helm_release postgresql-operator infra services/infra/postgresql-operator
+HELM_INFISICAL=1 helm_release n8n n8n services/apps/n8n
 
 echo "== Application releases applied =="

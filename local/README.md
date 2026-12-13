@@ -7,12 +7,13 @@ This folder holds gitignored overrides with your real domain and Infisical proje
 
 | File | Release | Keys |
 |---|---|---|
-| `infisical.yaml` | `actual-budget`, `postgresql-operator` | `infisical.projectId`, `infisical.envSlug` |
+| `infisical.yaml` | `actual-budget`, `n8n`, `postgresql-operator` | `infisical.projectId`, `infisical.envSlug` |
 | `traefik.values.yaml` | `traefik` | `ingressRoute.dashboard.matchRule` |
 | `monitoring.values.yaml` | `monitoring` | `kube-prometheus-stack.grafana.ingress.hosts` |
 | `infisical.values.yaml` | `infisical` | `infisical.ingress.hostName` |
 | `jellyarr.values.yaml` | `jellyarr` | `<app>.hosts` for all six media apps |
 | `actual-budget.values.yaml` | `actual-budget` | `global.domain` (and optional `infisical.secretsPath`) |
+| `n8n.values.yaml` | `n8n` | `global.domain`, optional `timezone`, optional `infisical.secretsPath` |
 
 ## Setup
 

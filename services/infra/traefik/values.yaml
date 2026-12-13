@@ -24,6 +24,11 @@ ports:
     exposedPort: 80
     expose:
       default: true
+    forwardedHeaders:
+      trustedIPs:
+        - "10.0.2.10/32"
+        - "10.0.3.0/24"
+        - "10.42.0.0/16"
   websecure: null
 
 ingressRoute:

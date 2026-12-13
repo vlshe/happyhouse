@@ -1,0 +1,217 @@
+{{- if .Values.sandbox.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "n8n.fullname" . }}-sandbox
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "n8n.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sandbox
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "n8n.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: sandbox
+  template:
+    metadata:
+      labels:
+        {{- include "n8n.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: sandbox
+    spec:
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: sandbox-certs
+          image: "{{ .Values.sandbox.api.image.repository }}:{{ .Values.sandbox.tag }}"
+          imagePullPolicy: {{ .Values.sandbox.pullPolicy }}
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              bootstrap-mtls.sh --out-dir /tls --api-san localhost --control-sans localhost --runners 1 --force
+              chown -R sandbox-api:sandbox-api /tls/api
+          volumeMounts:
+            - name: tls
+              mountPath: /tls
+      containers:
+        - name: api
+          image: "{{ .Values.sandbox.api.image.repository }}:{{ .Values.sandbox.tag }}"
+          imagePullPolicy: {{ .Values.sandbox.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.sandbox.api.service.port }}
+              protocol: TCP
+            - name: grpc
+              containerPort: {{ .Values.sandbox.api.grpcPort }}
+              protocol: TCP
+          env:
+            - name: SANDBOX_API_LISTEN_ADDR
+              value: ":{{ .Values.sandbox.api.service.port }}"
+            - name: SANDBOX_API_GRPC_LISTEN_ADDR
+              value: ":{{ .Values.sandbox.api.grpcPort }}"
+            - name: SANDBOX_API_STORE
+              value: "sqlite"
+            - name: SANDBOX_API_DATA_DIR
+              value: "/tmp/sandbox-api"
+            - name: SANDBOX_API_DEFAULT_MAX_SANDBOXES
+              value: {{ .Values.sandbox.runner.capacityTotal | quote }}
+            - name: SANDBOX_API_IDLE_STOP_AFTER
+              value: "15m"
+            - name: SANDBOX_API_IDLE_DELETE_AFTER
+              value: "2h"
+            - name: SANDBOX_API_KEYS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.sandbox.managedSecret.name }}
+                  key: api-keys
+            - name: SANDBOX_API_RUNNER_REGISTRATION_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.sandbox.managedSecret.name }}
+                  key: runner-registration-token
+            - name: SANDBOX_API_RUNNER_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.sandbox.managedSecret.name }}
+                  key: runner-api-key
+            - name: SANDBOX_API_GRPC_TLS_CERT_FILE
+              value: "/tls/api/grpc-server.crt"
+            - name: SANDBOX_API_GRPC_TLS_KEY_FILE
+              value: "/tls/api/grpc-server.key"
+            - name: SANDBOX_API_GRPC_TLS_CLIENT_CA_FILE
+              value: "/tls/api/ca.crt"
+            - name: SANDBOX_API_RUNNER_CONTROL_GRPC_TLS_CA_FILE
+              value: "/tls/api/ca.crt"
+            - name: SANDBOX_API_RUNNER_CONTROL_GRPC_TLS_CERT_FILE
+              value: "/tls/api/control-grpc-api-client.crt"
+            - name: SANDBOX_API_RUNNER_CONTROL_GRPC_TLS_KEY_FILE
+              value: "/tls/api/control-grpc-api-client.key"
+            - name: SANDBOX_API_RUNNER_CONTROL_GRPC_TLS_SERVER_NAME
+              value: "localhost"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.sandbox.api.resources | nindent 12 }}
+          volumeMounts:
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            - name: api-data
+              mountPath: /tmp/sandbox-api
+        - name: runner
+          image: "{{ .Values.sandbox.runner.image.repository }}:{{ .Values.sandbox.tag }}"
+          imagePullPolicy: {{ .Values.sandbox.pullPolicy }}
+          securityContext:
+            privileged: true
+          ports:
+            - name: runner-http
+              containerPort: {{ .Values.sandbox.runner.httpPort }}
+              protocol: TCP
+            - name: control-grpc
+              containerPort: {{ .Values.sandbox.runner.controlGrpcPort }}
+              protocol: TCP
+          env:
+            - name: SANDBOX_RUNNER_ID
+              value: "runner-1"
+            - name: SANDBOX_RUNNER_LISTEN_ADDR
+              value: ":{{ .Values.sandbox.runner.httpPort }}"
+            - name: SANDBOX_RUNNER_CONTROL_GRPC_LISTEN_ADDR
+              value: ":{{ .Values.sandbox.runner.controlGrpcPort }}"
+            - name: SANDBOX_RUNNER_CONTROL_GRPC_ADVERTISE_ADDR
+              value: "localhost:{{ .Values.sandbox.runner.controlGrpcPort }}"
+            - name: SANDBOX_RUNNER_API_GRPC_ADDR
+              value: "localhost:{{ .Values.sandbox.api.grpcPort }}"
+            - name: SANDBOX_RUNNER_HTTP_BASE_URL
+              value: "https://localhost:{{ .Values.sandbox.runner.httpPort }}"
+            - name: SANDBOX_RUNNER_DOCKER_SANDBOX_IMAGE
+              value: "{{ .Values.sandbox.runner.sandboxImage.repository }}:{{ .Values.sandbox.tag }}"
+            - name: SANDBOX_RUNNER_CAPACITY_TOTAL
+              value: {{ .Values.sandbox.runner.capacityTotal | quote }}
+            - name: SANDBOX_RUNNER_DEFAULT_MEMORY_MB
+              value: {{ .Values.sandbox.runner.defaultMemoryMb | quote }}
+            - name: SANDBOX_RUNNER_DEFAULT_CPU_PERCENT
+              value: "100"
+            - name: SANDBOX_RUNNER_DEFAULT_PIDS_MAX
+              value: "256"
+            - name: SANDBOX_RUNNER_API_KEYS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.sandbox.managedSecret.name }}
+                  key: runner-api-key
+            - name: SANDBOX_RUNNER_REGISTRATION_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.sandbox.managedSecret.name }}
+                  key: runner-registration-token
+            - name: SANDBOX_RUNNER_REGISTRATION_GRPC_CA_FILE
+              value: "/tls/runner/ca.crt"
+            - name: SANDBOX_RUNNER_REGISTRATION_GRPC_CERT_FILE
+              value: "/tls/runner/grpc-client.crt"
+            - name: SANDBOX_RUNNER_REGISTRATION_GRPC_KEY_FILE
+              value: "/tls/runner/grpc-client.key"
+            - name: SANDBOX_RUNNER_REGISTRATION_GRPC_SERVER_NAME
+              value: "localhost"
+            - name: SANDBOX_RUNNER_CONTROL_GRPC_TLS_CERT_FILE
+              value: "/tls/runner/control-grpc-server.crt"
+            - name: SANDBOX_RUNNER_CONTROL_GRPC_TLS_KEY_FILE
+              value: "/tls/runner/control-grpc-server.key"
+            - name: SANDBOX_RUNNER_CONTROL_GRPC_TLS_CLIENT_CA_FILE
+              value: "/tls/runner/ca.crt"
+          startupProbe:
+            httpGet:
+              path: /livez
+              port: runner-http
+              scheme: HTTPS
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: runner-http
+              scheme: HTTPS
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: runner-http
+              scheme: HTTPS
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.sandbox.runner.resources | nindent 12 }}
+          volumeMounts:
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            - name: docker-data
+              mountPath: /var/lib/docker
+      volumes:
+        - name: tls
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: api-data
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: docker-data
+          emptyDir:
+            sizeLimit: {{ .Values.sandbox.runner.dockerDataSizeLimit }}
+{{- end }}

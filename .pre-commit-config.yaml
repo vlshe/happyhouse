@@ -47,3 +47,17 @@ repos:
         language: system
         files: \.(tf|tfvars)$
         pass_filenames: false
+
+      - id: check-sensitive-data
+        name: check sensitive data and forbidden files
+        entry: scripts/check-sensitive-data.sh --staged
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+
+      - id: ai-privacy-review
+        name: AI privacy and sensitive-config diff review
+        entry: scripts/ai-privacy-review.sh
+        language: system
+        pass_filenames: false
+        stages: [pre-push]

@@ -57,6 +57,20 @@ if ! is_dry_run; then
   kube wait --for=condition=healthy provider.pkg.crossplane.io/provider-sql --timeout=300s
 fi
 
-HELM_INFISICAL=1 helm_release postgresql-operator infra services/infra/postgresql-operator
+INFISICAL_PROJECT_ID_SET=0
+if [ -f "$REPO_ROOT/local/infisical.yaml" ] && [ -n "${SEC0_INFISICAL_CLIENT_ID:-}" ]; then
+  if grep -Eq 'projectId:[[:space:]]*"?[0-9a-fA-F-]{36}"?' "$REPO_ROOT/local/infisical.yaml" \
+    && ! grep -q '00000000-0000-0000-0000-000000000000' "$REPO_ROOT/local/infisical.yaml"; then
+    INFISICAL_PROJECT_ID_SET=1
+  fi
+fi
+
+if [ "$INFISICAL_PROJECT_ID_SET" = "1" ]; then
+  ensure_namespace n8n
+  HELM_INFISICAL=1 helm_release postgresql-operator infra services/infra/postgresql-operator
+else
+  echo "Skipping PostgreSQL tenant provisioning until local/infisical.yaml and Infisical Phase B are configured."
+  helm_release postgresql-operator infra services/infra/postgresql-operator --set provisioning.enabled=false
+fi
 
 echo "== Core data and secret platform ready =="

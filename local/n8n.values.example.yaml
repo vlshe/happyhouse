@@ -1,0 +1,8 @@
+# Example. Copy to local/n8n.values.yaml and set the real values.
+global:
+  domain: example.com
+# Optional: set your local timezone (IANA name).
+# timezone: UTC
+# Optional: override the Infisical folder path if it differs from /n8n.
+# infisical:
+#   secretsPath: /n8n

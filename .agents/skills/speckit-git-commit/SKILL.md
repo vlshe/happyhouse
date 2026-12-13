@@ -1,6 +1,6 @@
 ---
 name: speckit-git-commit
-description: Auto-commit changes after a Spec Kit command completes
+description: Use only when an enabled Spec Kit lifecycle hook triggers auto-commit after a Spec Kit command.
 compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: github-spec-kit

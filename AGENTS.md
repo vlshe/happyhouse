@@ -55,6 +55,7 @@ Never run a deploy script without `DRY_RUN=1`, `terraform apply`, `terraform des
 
 ## Workflow
 
+- Use Spec Kit as the planning and execution workflow for multi-step infrastructure changes. Do not create a second plan for the same change.
 - Multi-step infrastructure features start with a spec in `specs/NNN-name/`. Archive or remove finished spec folders once lasting decisions are recorded in `docs/adr/`.
 - `.specify/memory/constitution.md` defines the core architectural constraints.
 - Use `.agents/skills/commit/SKILL.md` for commit messages. Never add `Co-Authored-By`, `SDD-###`, or AI attribution trailers.
