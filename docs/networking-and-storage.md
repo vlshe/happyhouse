@@ -16,7 +16,7 @@
 
 ## Two-tier Traefik ingress
 
-External HTTPS terminates at the Traefik edge proxy LXC (`10.0.2.10`), which forwards HTTP with the original `Host` header to the in-cluster Traefik LoadBalancer (`10.0.3.22:80`). Cluster apps expose `Ingress` (`traefik` class) or `IngressRoute` (`web` entrypoint) resources without in-cluster TLS certificates.
+External HTTPS terminates at the Traefik edge proxy LXC (`10.0.2.10`), which forwards HTTP with the original `Host` header to the in-cluster Traefik LoadBalancer (`10.0.3.22:80`). Cluster Traefik trusts `X-Forwarded-*` headers from `10.0.2.10/32`, `10.0.3.0/24`, and `10.42.0.0/16` (`ports.web.forwardedHeaders.trustedIPs`). Cluster apps expose `Ingress` (`traefik` class) or `IngressRoute` (`web` entrypoint) resources without in-cluster TLS certificates.
 
 ```mermaid
 sequenceDiagram
@@ -63,7 +63,7 @@ http:
 Workloads split storage by IOPS and locking requirements (see [ADR 0003](adr/0003-media-stack-chart-and-storage.md)):
 
 - **`local-path` (node SSD, `WaitForFirstConsumer`):** PostgreSQL primary data (`data-postgresql-0`, 20Gi), Redis (`infra-redis-pvc`, 5Gi — see [Roadmap](roadmap.md) for live NFS migration note), Prometheus (10Gi), Alertmanager (1Gi), Grafana (2Gi), Actual Budget (`actual-budget-server-data`, 2Gi), and SQLite config dirs for five `jellyarr` apps (`*-config-local-pvc`).
-- **`nfs-appdata-csi` (dynamic NFSv4.1 on `10.0.2.99:/appdata`, `Delete` policy):** PostgreSQL backups (`postgresql-backups-pvc`, 10Gi) and media app non-SQLite config/cover/backup subdirs (`*-config-pvc`).
+- **`nfs-appdata-csi` (dynamic NFSv4.1 on `10.0.2.99:/appdata`, `Delete` policy):** PostgreSQL backups (`postgresql-backups-pvc`, 10Gi), `n8n` binary data and community packages (`n8n-data`, 5Gi), and media app non-SQLite config/cover/backup subdirs (`*-config-pvc`).
 - **Static NFS PVs (`Retain` policy):** `media-pv-media-stack` (`10.0.2.99:/media`) and `downloads-pv-media-stack` (`10.0.2.99:/Tank`, mounted with `subPath: downloads`) in `media`. (`default/media-pvc` and `default/test-nfs-pvc` in `init-meta` are currently unused.)
 
 ```mermaid

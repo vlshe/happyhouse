@@ -1,0 +1,115 @@
+{{- if .Values.searxng.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "n8n.fullname" . }}-searxng
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "n8n.labels" . | nindent 4 }}
+    app.kubernetes.io/component: searxng
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "n8n.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: searxng
+  template:
+    metadata:
+      labels:
+        {{- include "n8n.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: searxng
+    spec:
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsUser: 977
+        runAsGroup: 977
+        fsGroup: 977
+        runAsNonRoot: true
+      initContainers:
+        - name: render-settings
+          image: "{{ .Values.searxng.image.repository }}@{{ .Values.searxng.image.digest }}"
+          imagePullPolicy: {{ .Values.searxng.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              KEY="$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')"
+              cat > /etc/searxng/settings.yml <<EOF
+              use_default_settings: true
+              server:
+                secret_key: "${KEY}"
+                limiter: false
+                image_proxy: false
+                public_instance: false
+              search:
+                formats:
+                  - html
+                  - json
+              EOF
+          volumeMounts:
+            - name: config
+              mountPath: /etc/searxng
+      containers:
+        - name: searxng
+          image: "{{ .Values.searxng.image.repository }}@{{ .Values.searxng.image.digest }}"
+          imagePullPolicy: {{ .Values.searxng.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - name: http
+              containerPort: {{ .Values.searxng.service.port }}
+              protocol: TCP
+          env:
+            - name: FORCE_OWNERSHIP
+              value: "false"
+            - name: GRANIAN_WORKERS
+              value: "1"
+            - name: TZ
+              value: {{ .Values.timezone | quote }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.searxng.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/searxng
+            - name: cache
+              mountPath: /var/cache/searxng
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: cache
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+{{- end }}

@@ -1,6 +1,6 @@
 ---
 name: commit
-description: ALWAYS use this skill when committing code changes — never commit directly without it. Creates commits in conventional commit format without AI or SDD trailers. Trigger on any commit, git commit, save changes, or commit message task.
+description: Use only for explicit commit or commit-message requests in this repository.
 ---
 
 # Commit Messages

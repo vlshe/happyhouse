@@ -22,6 +22,7 @@ flowchart TB
     subgraph apps["Applications"]
         JA["media: jellyarr (6 media apps)"]
         AB["default: actual-budget"]
+        N8N["n8n: n8n + task-runner"]
     end
     subgraph data["Core data and secrets (Tier 0 + Tenants)"]
         INF["infisical: infisical + infisical-operator"]
@@ -41,12 +42,13 @@ flowchart TB
     end
 
     EDGE --> TR
-    TR --> JA & AB & INF & MON
-    AB --> INF
+    TR --> JA & AB & N8N & INF & MON
+    AB & N8N --> INF
+    N8N --> PG
     INF --> PG
     XP --> PG & INF
-    JA & PG --> STG --> NAS
-    JA & AB & PG & MON --> K3S --> SDN
+    JA & N8N & PG --> STG --> NAS
+    JA & AB & N8N & PG & MON --> K3S --> SDN
 ```
 
 ## Provisioning pipeline
@@ -71,7 +73,7 @@ flowchart LR
 ## Platform services summary
 
 - **Shared PostgreSQL (`infra/postgresql`):** Bitnami PostgreSQL StatefulSet on `local-path` SSD, exposed internally and via LoadBalancer VIP `10.0.3.23:5432`, with a nightly `pg_dump` CronJob writing to NFS (`nfs-appdata-csi`).
-- **Declarative DB tenants (`infra/postgresql-operator`):** Crossplane `provider-sql` provisions a PostgreSQL `Role`, `Database`, `Grant`, and `InfisicalSecret` per entry in `values.yaml` (`tenants` is currently empty).
+- **Declarative DB tenants (`infra/postgresql-operator`):** Crossplane `provider-sql` provisions a PostgreSQL `Role`, `Database`, `Grant`, and `InfisicalSecret` per entry in `values.yaml` (currently `n8n`).
 - **Shared Redis (`infra/redis`):** Bitnami Redis standalone instance backing Infisical caching/queues.
 - **Infisical (`infisical/vault` + `infisical/operator`):** Self-hosted secret manager backed by shared PostgreSQL and Redis; the operator reconciles `InfisicalSecret` CRs into native Kubernetes `Secret` objects.
 - **Monitoring (`infra/monitoring`):** `kube-prometheus-stack` (Prometheus, Alertmanager, Grafana at `grafana.example.com`, node-exporter, kube-state-metrics) with `local-path` persistence.

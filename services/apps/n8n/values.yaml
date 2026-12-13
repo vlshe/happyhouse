@@ -1,0 +1,125 @@
+global:
+  domain: example.com
+
+timezone: UTC
+
+image:
+  repository: docker.n8n.io/n8nio/n8n
+  tag: "3.5.5"
+  pullPolicy: IfNotPresent
+
+runners:
+  image:
+    repository: ghcr.io/n8n-io/runners
+  brokerPort: 5679
+  healthCheckPort: 5680
+  autoShutdownTimeout: 15
+  maxConcurrency: 5
+  maxOldSpaceSize: 384
+
+service:
+  port: 5678
+
+ingress:
+  subdomain: n8n
+
+nodeSelector:
+  kubernetes.io/hostname: k3s-agent-1
+
+podSecurityContext:
+  runAsUser: 1000
+  runAsGroup: 3002
+  fsGroup: 3002
+  runAsNonRoot: true
+
+persistence:
+  enabled: true
+  storageClass: nfs-appdata-csi
+  accessMode: ReadWriteMany
+  size: 5Gi
+
+database:
+  existingSecret: n8n-db-secret
+
+executions:
+  prune: true
+  maxAgeHours: 168
+  maxCount: 10000
+
+infisical:
+  hostAPI: http://infisical-backend.infisical.svc.cluster.local:8080/api
+  # projectId comes from services/infra/infisical-happyhouse.yaml and local/infisical.yaml.
+  envSlug: "dev"
+  secretsPath: "/n8n"
+
+managedSecret:
+  name: n8n-app-secret
+
+resources:
+  main:
+    requests:
+      cpu: 100m
+      memory: 384Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  runners:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 1000m
+      memory: 768Mi
+
+searxng:
+  enabled: true
+  image:
+    repository: ghcr.io/searxng/searxng
+    digest: "sha256:649ac027b32c7175cd21f7dfb52d2aac208a4366d8fdb5df9861320b8c377581"
+    pullPolicy: IfNotPresent
+  service:
+    port: 8080
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+sandbox:
+  enabled: true
+  tag: "1.18.1"
+  pullPolicy: IfNotPresent
+  api:
+    image:
+      repository: n8nio/n8n-sandbox-service-api
+    service:
+      port: 8080
+    grpcPort: 9090
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 500m
+        memory: 256Mi
+  runner:
+    image:
+      repository: n8nio/n8n-sandbox-service-runner-dind
+    sandboxImage:
+      repository: n8nio/n8n-sandbox-service-sandbox
+    httpPort: 8081
+    controlGrpcPort: 9091
+    capacityTotal: 4
+    defaultMemoryMb: 512
+    dockerDataSizeLimit: 10Gi
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 1500m
+        memory: 2Gi
+  managedSecret:
+    name: n8n-sandbox-secret

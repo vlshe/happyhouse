@@ -13,4 +13,13 @@ infisical:
   authSecretName: infisical-auth-token
   authSecretNamespace: infisical
 
-tenants: {}
+tenants:
+  n8n:
+    role: n8n
+    databases:
+      - n8n
+    primaryDatabase: n8n
+    secretName: n8n-db-secret
+    secretNamespace: n8n
+    infisicalPath: /n8n
+    infisicalPasswordKey: N8N_DB_PASSWORD

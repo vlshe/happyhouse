@@ -1,0 +1,214 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "n8n.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "n8n.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "n8n.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "n8n.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: main
+    spec:
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: n8n
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+              protocol: TCP
+          env:
+            - name: DB_TYPE
+              value: "postgresdb"
+            - name: DB_POSTGRESDB_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.existingSecret }}
+                  key: host
+            - name: DB_POSTGRESDB_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.existingSecret }}
+                  key: port
+            - name: DB_POSTGRESDB_DATABASE
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.existingSecret }}
+                  key: database
+            - name: DB_POSTGRESDB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.existingSecret }}
+                  key: username
+            - name: DB_POSTGRESDB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.existingSecret }}
+                  key: password
+            - name: N8N_HOST
+              value: "{{ .Values.ingress.subdomain }}.{{ .Values.global.domain }}"
+            - name: N8N_PORT
+              value: {{ .Values.service.port | quote }}
+            - name: N8N_PROTOCOL
+              value: "https"
+            - name: N8N_EDITOR_BASE_URL
+              value: "https://{{ .Values.ingress.subdomain }}.{{ .Values.global.domain }}/"
+            - name: N8N_WEBHOOK_URL
+              value: "https://{{ .Values.ingress.subdomain }}.{{ .Values.global.domain }}/"
+            - name: N8N_PROXY_HOPS
+              value: "2"
+            - name: N8N_SECURE_COOKIE
+              value: "true"
+            - name: N8N_PUSH_BACKEND
+              value: "websocket"
+            - name: GENERIC_TIMEZONE
+              value: {{ .Values.timezone | quote }}
+            - name: TZ
+              value: {{ .Values.timezone | quote }}
+            - name: N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS
+              value: "true"
+            - name: N8N_DEFAULT_BINARY_DATA_MODE
+              value: "filesystem"
+            - name: N8N_REINSTALL_MISSING_PACKAGES
+              value: "true"
+            - name: EXECUTIONS_DATA_PRUNE
+              value: {{ .Values.executions.prune | quote }}
+            - name: EXECUTIONS_DATA_MAX_AGE
+              value: {{ .Values.executions.maxAgeHours | quote }}
+            - name: EXECUTIONS_DATA_PRUNE_MAX_COUNT
+              value: {{ .Values.executions.maxCount | quote }}
+            - name: N8N_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.managedSecret.name }}
+                  key: N8N_ENCRYPTION_KEY
+            - name: N8N_RUNNERS_MODE
+              value: "external"
+            - name: N8N_RUNNERS_BROKER_LISTEN_ADDRESS
+              value: "127.0.0.1"
+            - name: N8N_RUNNERS_BROKER_PORT
+              value: {{ .Values.runners.brokerPort | quote }}
+            - name: N8N_RUNNERS_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.managedSecret.name }}
+                  key: N8N_RUNNERS_AUTH_TOKEN
+            - name: N8N_RUNNERS_MAX_CONCURRENCY
+              value: {{ .Values.runners.maxConcurrency | quote }}
+            - name: N8N_RUNNERS_MAX_OLD_SPACE_SIZE
+              value: {{ .Values.runners.maxOldSpaceSize | quote }}
+            {{- if .Values.searxng.enabled }}
+            - name: N8N_INSTANCE_AI_SEARXNG_URL
+              value: "http://{{ include "n8n.fullname" . }}-searxng.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.searxng.service.port }}"
+            {{- end }}
+            {{- if .Values.sandbox.enabled }}
+            - name: N8N_ENABLED_MODULES
+              value: "instance-ai"
+            - name: N8N_INSTANCE_AI_SANDBOX_ENABLED
+              value: "true"
+            - name: N8N_INSTANCE_AI_SANDBOX_PROVIDER
+              value: "n8n-sandbox"
+            - name: N8N_SANDBOX_SERVICE_URL
+              value: "http://{{ include "n8n.fullname" . }}-sandbox.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.sandbox.api.service.port }}"
+            - name: N8N_SANDBOX_SERVICE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.sandbox.managedSecret.name }}
+                  key: api-keys
+                  optional: true
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz/readiness
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.resources.main | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /home/node/.n8n
+        - name: task-runner
+          image: "{{ .Values.runners.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - name: health
+              containerPort: {{ .Values.runners.healthCheckPort }}
+              protocol: TCP
+          env:
+            - name: N8N_RUNNERS_TASK_BROKER_URI
+              value: "http://127.0.0.1:{{ .Values.runners.brokerPort }}"
+            - name: N8N_RUNNERS_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.managedSecret.name }}
+                  key: N8N_RUNNERS_AUTH_TOKEN
+            - name: N8N_RUNNERS_AUTO_SHUTDOWN_TIMEOUT
+              value: {{ .Values.runners.autoShutdownTimeout | quote }}
+            - name: N8N_RUNNERS_LAUNCHER_HEALTH_CHECK_PORT
+              value: {{ .Values.runners.healthCheckPort | quote }}
+            - name: TZ
+              value: {{ .Values.timezone | quote }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            periodSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            periodSeconds: 10
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.resources.runners | nindent 12 }}
+          volumeMounts:
+            - name: runner-tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "n8n.fullname" . }}-data
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: runner-tmp
+          emptyDir:
+            sizeLimit: 256Mi

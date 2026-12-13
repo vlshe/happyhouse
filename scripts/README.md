@@ -10,11 +10,13 @@ Ordered deployment, teardown, Secret Zero, and verification scripts.
 | [deploy-platform.sh](deploy-platform.sh) | Installs `init-meta` (NFS CSI + storage), `traefik`, and `monitoring` | None | 2 | Yes |
 | [deploy-core-data.sh](deploy-core-data.sh) | Runs `deploy-sec0.sh`, then installs `redis`, `postgresql`, `infisical`, `infisical-operator`, `crossplane`, `provider-sql`, and `postgresql-operator` | Variables of `deploy-sec0.sh` | 3 | Yes |
 | [deploy-sec0.sh](deploy-sec0.sh) | Applies Secret Zero Kubernetes Secrets (`infra` and `infisical` namespaces) via `envsubst` | Phase A: `SEC0_POSTGRES_PASSWORD`, `SEC0_POSTGRES_INFISICAL_PASSWORD`, `SEC0_REDIS_PASSWORD`, `SEC0_INFISICAL_AUTH_SECRET`, `SEC0_INFISICAL_ENCRYPTION_KEY`, `INFISICAL_SITE_URL`. Phase B: `SEC0_INFISICAL_CLIENT_ID`, `SEC0_INFISICAL_CLIENT_SECRET` | 3, 4 | Yes |
-| [deploy-apps.sh](deploy-apps.sh) | Installs `jellyarr` (`media`) and `actual-budget` (`default`) | Real `infisical.projectId` in `local/infisical.yaml` | 5 | Yes |
+| [deploy-apps.sh](deploy-apps.sh) | Installs `jellyarr` (`media`), `actual-budget` (`default`), and `n8n` (`n8n`, after reconciling `postgresql-operator`) | Real `infisical.projectId` in `local/infisical.yaml` | 5 | Yes |
 | [destroy-cluster.sh](destroy-cluster.sh) | Destroys Terraform stacks `k3s` and `core-infra` from local state and removes generated files | `CONFIRM_DESTROY=yes` and the five `TF_VAR_*` variables | - | Yes (destroys cluster) |
 | [generate-sec0-keys.sh](generate-sec0-keys.sh) | Prints random `export SEC0_*` lines using `openssl` (writes no file) | None | - | No |
 | [verify-infisical-sync.sh](verify-infisical-sync.sh) | Authenticates the machine identity and writes/reads test secret `TEST_SC002` via `infisical` CLI | `INFISICAL_API_URL`, `INFISICAL_PROJECT_ID`, `SEC0_INFISICAL_CLIENT_ID`, `SEC0_INFISICAL_CLIENT_SECRET` | - | No (writes test key in Infisical) |
 | [check-docs.sh](check-docs.sh) | Verifies catalog versions, script rows, `.env.example` coverage, paths, and privacy rules | None | - | No |
+| [check-sensitive-data.sh](check-sensitive-data.sh) | Blocks forbidden local/secret files and scans diffs or tracked files for real UUIDs, home paths, emails, and `local/sensitive-patterns.txt` rules | None | - | No |
+| [ai-privacy-review.sh](ai-privacy-review.sh) | Runs an AI diff review (`claude` or `kilo` CLI) on `pre-push` to block real configs, domains, PII, and secrets | None (`AI_REVIEW_CLI`, `SKIP_AI_PRIVACY_REVIEW` optional) | - | No |
 | [lib.sh](lib.sh) | Shared library sourced by deploy scripts (`.env` loader, `kube`, `helm_release`, `local/` overrides) | None | - | No |
 
 See [Deployment](../docs/deployment.md) for the full step-by-step bootstrap sequence including manual Infisical setup between steps 3 and 5.

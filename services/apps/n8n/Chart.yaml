@@ -1,0 +1,6 @@
+apiVersion: v2
+name: n8n
+description: Self-hosted n8n workflow automation with external task runners
+type: application
+version: 0.1.0
+appVersion: "3.5.5"

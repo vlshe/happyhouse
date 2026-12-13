@@ -25,7 +25,7 @@ flowchart TD
     S2["2. ./scripts/deploy-platform.sh<br>(init-meta, traefik, monitoring)"]
     S3["3. ./scripts/deploy-core-data.sh<br>(Secret Zero Phase A, redis, postgresql, infisical,<br>operator, crossplane, provider-sql, postgresql-operator)"]
     S4["4. Manual Infisical UI setup + ./scripts/deploy-sec0.sh<br>(Project ID -> local/infisical.yaml; Universal Auth -> .env Phase B)"]
-    S5["5. ./scripts/deploy-apps.sh<br>(jellyarr, actual-budget)"]
+    S5["5. ./scripts/deploy-apps.sh<br>(jellyarr, actual-budget, n8n)"]
 
     S1 --> S2 --> S3 --> S4 --> S5
 ```
@@ -62,8 +62,9 @@ Applies Phase A Secrets, then installs and waits for `redis`, `postgresql` (`10.
 1. Open `https://vault.<your-domain>` (routed via the edge proxy), create the admin account, organization, and project (`dev` environment).
 2. Put the project UUID into `local/infisical.yaml` (`infisical.projectId`) and `.env` (`INFISICAL_PROJECT_ID`).
 3. In Infisical, create folder `/actual-budget` with secrets `ACTUAL_BUDGET_API_KEY` (HTTP API token) and `ACTUAL_SERVER_PASSWORD` (Actual server password).
-4. Create a Machine Identity with **Universal Auth**, grant it access to the project, and copy its Client ID and Client Secret into `.env` (`SEC0_INFISICAL_CLIENT_ID`, `SEC0_INFISICAL_CLIENT_SECRET`).
-5. Apply Phase B credentials and optionally verify sync:
+4. In Infisical, create folder `/n8n` with secrets `N8N_DB_PASSWORD`, `N8N_ENCRYPTION_KEY`, `N8N_RUNNERS_AUTH_TOKEN`, and `N8N_SANDBOX_API_KEY`.
+5. Create a Machine Identity with **Universal Auth**, grant it access to the project, and copy its Client ID and Client Secret into `.env` (`SEC0_INFISICAL_CLIENT_ID`, `SEC0_INFISICAL_CLIENT_SECRET`).
+6. Apply Phase B credentials and optionally verify sync:
 
    ```bash
    ./scripts/deploy-sec0.sh
@@ -74,8 +75,8 @@ Applies Phase A Secrets, then installs and waits for `redis`, `postgresql` (`10.
 
 ```bash
 ./scripts/deploy-apps.sh
-kubectl get pods -n media -n default
+kubectl get pods -n media -n default -n n8n
 kubectl get infisicalsecret,ingressroute -A
 ```
 
-Pre-creates `Namespace/media` with Helm adoption metadata on first install, then deploys `jellyarr` and `actual-budget`. Pass `DRY_RUN=1` to any `deploy-*.sh` script to test client rendering without mutating the cluster.
+Pre-creates `Namespace/media` with Helm adoption metadata on first install, then deploys `jellyarr`, `actual-budget`, `postgresql-operator` tenants, and `n8n`. Pass `DRY_RUN=1` to any `deploy-*.sh` script to test client rendering without mutating the cluster.
