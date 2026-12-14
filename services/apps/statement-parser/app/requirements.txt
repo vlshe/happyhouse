@@ -1,0 +1,5 @@
+anyio==4.16.0
+fastapi==0.168.0
+kredobank-parser==0.2.0
+pymupdf==2.2
+uvicorn[standard]==0.56.0

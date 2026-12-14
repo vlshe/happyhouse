@@ -1,0 +1,38 @@
+image:
+  repository: ghcr.io/vlshe/happyhouse-statement-parser
+  tag: "0.2.0"
+  # When set, the chart renders repository@digest and ignores the tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+timezone: Europe/Kyiv
+
+service:
+  port: 8000
+
+nodeSelector:
+  kubernetes.io/hostname: k3s-agent-1
+
+podSecurityContext:
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  runAsNonRoot: true
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+networkPolicy:
+  enabled: true

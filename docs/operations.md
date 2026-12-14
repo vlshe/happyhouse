@@ -44,6 +44,61 @@ kubectl get cronjob,jobs -n infra
 ./scripts/verify-infisical-sync.sh
 ```
 
+### Personal finance workflows
+
+Four n8n workflows load bank data into the `finance` database and sync it to Actual Budget. See [ADR 0005](adr/0005-personal-finance-ingestion.md).
+
+| Workflow | Trigger | Task |
+|---|---|---|
+| `WF-0` | Manual | Reads Monobank client info and creates the Monobank accounts |
+| `WF-1` | Daily at 06:00 | Fetches Monobank statements and upserts transactions |
+| `WF-2` | Every 15 minutes | Parses Kredobank statement files from Google Drive and loads them |
+| `WF-3` | Every 15 minutes | Sends pending transactions to Actual Budget |
+
+#### Set up
+
+1. Deploy the apps. `./scripts/deploy-apps.sh` installs `n8n` and `statement-parser`.
+2. Apply the database schema:
+
+   ```bash
+   ./scripts/migrate-finance-db.sh
+   ```
+
+   Use `--dry-run` to print the manifests. A second run changes nothing.
+3. Create the four n8n credentials. See [Secrets](secrets.md#n8n-finance-credentials).
+4. Create the Google Drive folders for the inbox, `processed`, `unsupported`, and `failed` files.
+5. Copy the example file and set the credential IDs and folder IDs:
+
+   ```bash
+   cp local/n8n-finance.example.yaml local/n8n-finance.yaml
+   ```
+
+6. Check the workflow files, then import them:
+
+   ```bash
+   ./scripts/n8n-workflows.sh check
+   ./scripts/n8n-workflows.sh import
+   ```
+
+   Imported workflows are inactive. Activate `WF-1`, `WF-2`, and `WF-3` in the n8n UI after the tests below.
+7. Run `WF-0` manually. It creates one account for each Monobank account.
+8. Create the Kredobank accounts with their IBAN and currency. Use `local/finance-seeds.example.sql` as a template. `WF-2` finds an account by IBAN and currency.
+9. Set `actual_budget_id` and `actual_account_id` for each account. `WF-3` skips accounts without these values.
+
+#### Reprocess Google Drive files
+
+1. Open the `failed` or `unsupported` folder in Google Drive.
+2. Fix the cause. Examples: a wrong file format or an account that does not exist in `account`.
+3. Move the file to the inbox folder.
+4. Wait for the next `WF-2` run, or run `WF-2` manually.
+
+A file that `WF-2` already loaded adds no rows. The SHA-256 of the file content is unique for each account.
+
+#### Known limitations
+
+- `WF-1` reads at most 31 days back. A Monobank hold that Monobank cancels after more than 31 days stays `pending` in Postgres. Review these rows by hand.
+- n8n `3.5.5` limits the native retry wait to 5 seconds. The `waitBetweenTries` value of `61000` in `WF-1` does not apply. After Monobank returns HTTP `429`, wait 60 seconds and run `WF-1` again.
+
 ### Destroy the cluster
 
 Deletes all K3s VMs (`k3s`) and SDN/firewall resources (`core-infra`) tracked in local Terraform state:

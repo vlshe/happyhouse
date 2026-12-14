@@ -1,0 +1,39 @@
+name: statement-parser image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - services/apps/statement-parser/app/**
+      - services/apps/statement-parser/Dockerfile
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: statement-parser-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: docker/setup-buildx-action@v4
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push the image
+        uses: docker/build-push-action@v7
+        with:
+          context: services/apps/statement-parser
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/happyhouse-statement-parser:0.2.0
+            ghcr.io/${{ github.repository_owner }}/happyhouse-statement-parser:sha-${{ github.sha }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

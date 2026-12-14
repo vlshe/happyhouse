@@ -1,0 +1,6 @@
+app/
+Dockerfile
+.dockerignore
+__pycache__/
+.pytest_cache/
+*.pyc

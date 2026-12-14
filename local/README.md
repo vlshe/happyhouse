@@ -14,6 +14,8 @@ This folder holds gitignored overrides with your real domain and Infisical proje
 | `jellyarr.values.yaml` | `jellyarr` | `<app>.hosts` for all six media apps |
 | `actual-budget.values.yaml` | `actual-budget` | `global.domain` (and optional `infisical.secretsPath`) |
 | `n8n.values.yaml` | `n8n` | `global.domain`, optional `timezone`, optional `infisical.secretsPath` |
+| `statement-parser.values.yaml` | `statement-parser` | `image.repository`, `image.digest` |
+| `n8n-finance.yaml` | None (read by `scripts/n8n-workflows.sh`) | Credential IDs and Google Drive folder IDs for the finance workflow placeholders |
 
 ## Setup
 
