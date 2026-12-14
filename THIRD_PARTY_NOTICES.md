@@ -41,6 +41,16 @@ Local modifications:
 - Made the `SDD-NNN` footer optional when no active spec folder applies.
 - Removed the `Co-Authored-By` AI attribution section.
 
+## PyMuPDF
+
+| Item | Value |
+|---|---|
+| Location | `kredobank-parser` repository (`pymupdf`, used by the `kredobank-parser-api` image) |
+| Upstream | `pymupdf/PyMuPDF` |
+| License | GNU AGPL-3.0 (Artifex commercial license available) |
+
+The `kredobank-parser-api` image installs `PyMuPDF` at build time. The `statement-parser` chart deploys this image. The service is internal to the cluster (`ClusterIP`). The repository does not vendor the library.
+
 ## External software installed at deploy time
 
 Helm charts, container images, Terraform providers, and K3s binaries are fetched at deploy time and keep their respective upstream licenses. See the [service catalog](docs/service-catalog.md).

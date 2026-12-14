@@ -42,6 +42,8 @@ GENERATED = (
     "local/jellyarr.values.yaml",
     "local/actual-budget.values.yaml",
     "local/n8n.values.yaml",
+    "local/n8n-finance.yaml",
+    "local/statement-parser.values.yaml",
     "local/sensitive-patterns.txt",
 )
 

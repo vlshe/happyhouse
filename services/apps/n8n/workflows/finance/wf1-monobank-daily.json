@@ -1,0 +1,175 @@
+{
+  "id": "finance-wf1-monobank-daily",
+  "name": "WF-1: Monobank Daily Fetch",
+  "nodes": [
+    {
+      "id": "wf1-schedule",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [0, 0],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "days", "daysInterval": 1, "triggerAtHour": 6, "triggerAtMinute": 0 }]
+        }
+      }
+    },
+    {
+      "id": "wf1-manual",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 200],
+      "parameters": {}
+    },
+    {
+      "id": "wf1-query-accounts",
+      "name": "Query Monobank Accounts",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [240, 100],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "SELECT a.id AS account_id, a.external_id, a.currency, bounds.from_unix, bounds.to_unix,\n       to_char(to_timestamp(bounds.from_unix) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS period_start,\n       to_char(to_timestamp(bounds.to_unix) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS period_end\nFROM account a\nJOIN bank b ON b.id = a.bank_id\nCROSS JOIN LATERAL (\n  SELECT floor(extract(epoch FROM GREATEST(\n           LEAST(now() - interval '5 days', COALESCE(\n             (SELECT min(t.booked_at) - interval '1 hour'\n              FROM transaction t\n              WHERE t.account_id = a.id AND t.pending IS TRUE),\n             now() - interval '5 days')),\n           now() - interval '31 days')))::bigint AS from_unix,\n         floor(extract(epoch FROM now()))::bigint AS to_unix\n) bounds\nWHERE b.code = 'monobank' AND a.external_id IS NOT NULL\nORDER BY a.id;",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ [] }}"
+        }
+      },
+      "credentials": {
+        "postgres": { "id": "__CRED_POSTGRES_FINANCE_ID__", "name": "Postgres Finance" }
+      }
+    },
+    {
+      "id": "wf1-loop-accounts",
+      "name": "Loop Over Accounts",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [480, 100],
+      "parameters": {
+        "batchSize": 1,
+        "options": { "reset": false }
+      }
+    },
+    {
+      "id": "wf1-fetch-statement",
+      "name": "Fetch Monobank Statement",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [720, 200],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 61000,
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.monobank.ua/personal/statement/{{ $json.external_id }}/{{ $json.from_unix }}/{{ $json.to_unix }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": { "fullResponse": true, "responseFormat": "json" }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": { "id": "__CRED_MONOBANK_API_ID__", "name": "Monobank API" }
+      }
+    },
+    {
+      "id": "wf1-normalize-statement",
+      "name": "Normalize Monobank Statement",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 200],
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForEachItem",
+        "jsCode": "// ISO 4217 List One (2026-09-17) plus legacy BGN. WF-0 uses the same table.\nconst currencies = {\n  8: 'ALL', 12: 'DZD', 32: 'ARS', 36: 'AUD', 44: 'BSD', 48: 'BHD', 50: 'BDT', 51: 'AMD',\n  52: 'BBD', 60: 'BMD', 64: 'BTN', 68: 'BOB', 72: 'BWP', 84: 'BZD', 90: 'SBD', 96: 'BND',\n  104: 'MMK', 108: 'BIF', 116: 'KHR', 124: 'CAD', 132: 'CVE', 136: 'KYD', 144: 'LKR', 152: 'CLP',\n  156: 'CNY', 170: 'COP', 174: 'KMF', 188: 'CRC', 192: 'CUP', 203: 'CZK', 208: 'DKK', 214: 'DOP',\n  222: 'SVC', 230: 'ETB', 232: 'ERN', 238: 'FKP', 242: 'FJD', 262: 'DJF', 270: 'GMD', 292: 'GIP',\n  320: 'GTQ', 324: 'GNF', 328: 'GYD', 332: 'HTG', 340: 'HNL', 344: 'HKD', 348: 'HUF', 352: 'ISK',\n  356: 'INR', 360: 'IDR', 364: 'IRR', 368: 'IQD', 376: 'ILS', 388: 'JMD', 392: 'JPY', 396: 'XAD',\n  398: 'KZT', 400: 'JOD', 404: 'KES', 408: 'KPW', 410: 'KRW', 414: 'KWD', 417: 'KGS', 418: 'LAK',\n  422: 'LBP', 426: 'LSL', 430: 'LRD', 434: 'LYD', 446: 'MOP', 454: 'MWK', 458: 'MYR', 462: 'MVR',\n  480: 'MUR', 484: 'MXN', 496: 'MNT', 498: 'MDL', 504: 'MAD', 512: 'OMR', 516: 'NAD', 524: 'NPR',\n  532: 'XCG', 533: 'AWG', 548: 'VUV', 554: 'NZD', 558: 'NIO', 566: 'NGN', 578: 'NOK', 586: 'PKR',\n  590: 'PAB', 598: 'PGK', 600: 'PYG', 604: 'PEN', 608: 'PHP', 634: 'QAR', 643: 'RUB', 646: 'RWF',\n  654: 'SHP', 682: 'SAR', 690: 'SCR', 702: 'SGD', 704: 'VND', 706: 'SOS', 710: 'ZAR', 728: 'SSP',\n  748: 'SZL', 752: 'SEK', 756: 'CHF', 760: 'SYP', 764: 'THB', 776: 'TOP', 780: 'TTD', 784: 'AED',\n  788: 'TND', 800: 'UGX', 807: 'MKD', 818: 'EGP', 826: 'GBP', 834: 'TZS', 840: 'USD', 858: 'UYU',\n  860: 'UZS', 882: 'WST', 886: 'YER', 901: 'TWD', 924: 'ZWG', 925: 'SLE', 926: 'VED', 927: 'UYW',\n  928: 'VES', 929: 'MRU', 930: 'STN', 933: 'BYN', 934: 'TMT', 936: 'GHS', 938: 'SDG', 940: 'UYI',\n  941: 'RSD', 943: 'MZN', 944: 'AZN', 946: 'RON', 947: 'CHE', 948: 'CHW', 949: 'TRY', 950: 'XAF',\n  951: 'XCD', 952: 'XOF', 953: 'XPF', 955: 'XBA', 956: 'XBB', 957: 'XBC', 958: 'XBD', 959: 'XAU',\n  960: 'XDR', 961: 'XAG', 962: 'XPT', 963: 'XTS', 964: 'XPD', 965: 'XUA', 967: 'ZMW', 968: 'SRD',\n  969: 'MGA', 970: 'COU', 971: 'AFN', 972: 'TJS', 973: 'AOA', 975: 'BGN', 976: 'CDF', 977: 'BAM',\n  978: 'EUR', 979: 'MXV', 980: 'UAH', 981: 'GEL', 984: 'BOV', 985: 'PLN', 986: 'BRL', 990: 'CLF',\n  994: 'XSU', 997: 'USN', 999: 'XXX',\n};\n\nconst account = $('Loop Over Accounts').item.json;\nconst items = $json.body;\nif (!Array.isArray(items)) throw new Error('Expected a Monobank statement array');\n\nconst workflowDate = new Intl.DateTimeFormat('en-CA', {\n  timeZone: '__WORKFLOW_TIMEZONE__', year: 'numeric', month: '2-digit', day: '2-digit',\n});\nconst rows = [];\nconst unknownCurrencies = new Set();\nlet droppedZero = 0;\nfor (const item of items) {\n  if (item.amount === 0) {\n    droppedZero++;\n    continue;\n  }\n  const currency = currencies[Number(item.currencyCode)];\n  if (!currency) unknownCurrencies.add(item.currencyCode ?? null);\n  const isForeign = Boolean(currency && currency !== account.currency);\n  const bookedAt = new Date(item.time * 1000);\n  const parts = Object.fromEntries(workflowDate.formatToParts(bookedAt).map(({ type, value }) => [type, value]));\n  rows.push({\n    external_id: item.id,\n    transaction_date: `${parts.year}-${parts.month}-${parts.day}`,\n    booked_at: bookedAt.toISOString(),\n    amount_minor: item.amount,\n    original_amount_minor: isForeign ? item.operationAmount ?? null : null,\n    original_currency: isForeign ? currency : null,\n    description: item.description?.trim() ? item.description : 'Monobank',\n    payee: item.counterName || null,\n    notes: item.comment || null,\n    pending: Boolean(item.hold),\n  });\n}\n\nreturn { json: {\n  account_id: account.account_id,\n  period_start: account.period_start,\n  period_end: account.period_end,\n  rows_json: JSON.stringify(rows),\n  row_count: rows.length,\n  dropped_zero: droppedZero,\n  hit_500_cap: items.length >= 500,\n  unknown_currencies: [...unknownCurrencies],\n} };"
+      }
+    },
+    {
+      "id": "wf1-has-rows",
+      "name": "Has Statement Rows",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1200, 200],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+          "conditions": [
+            {
+              "id": "wf1-positive-row-count",
+              "leftValue": "={{ $json.row_count }}",
+              "rightValue": 0,
+              "operator": { "type": "number", "operation": "gt" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf1-upsert-statement",
+      "name": "Atomic Upsert",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [1440, 100],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "WITH incoming AS (\n  SELECT *\n  FROM jsonb_to_recordset($4::jsonb) AS x (\n    external_id           text,\n    transaction_date      date,\n    booked_at             timestamptz,\n    amount_minor          bigint,\n    original_amount_minor bigint,\n    original_currency     char(3),\n    description           text,\n    payee                 text,\n    notes                 text,\n    pending               boolean\n  )\n),\nchanged AS (\n  SELECT i.*\n  FROM incoming i\n  LEFT JOIN transaction t\n    ON t.account_id = $1::int\n   AND t.external_id = i.external_id\n  WHERE t.id IS NULL\n     OR (t.transaction_date, t.booked_at, t.amount_minor, t.original_amount_minor,\n         t.original_currency, t.description, t.payee, t.notes, t.pending)\n        IS DISTINCT FROM\n        (i.transaction_date, i.booked_at, i.amount_minor, i.original_amount_minor,\n         i.original_currency, i.description, i.payee, i.notes, i.pending)\n),\nsrc AS (\n  INSERT INTO import_source (account_id, kind, location, period_start, period_end)\n  SELECT $1::int, 'api', 'https://api.monobank.ua/personal/statement', $2::timestamptz, $3::timestamptz\n  WHERE EXISTS (SELECT 1 FROM changed)\n  RETURNING id\n),\nwritten AS (\n  INSERT INTO transaction (\n    account_id, import_source_id, external_id, transaction_date, booked_at,\n    amount_minor, original_amount_minor, original_currency,\n    description, payee, notes, pending\n  )\n  SELECT\n    $1::int, src.id, c.external_id, c.transaction_date, c.booked_at,\n    c.amount_minor, c.original_amount_minor, c.original_currency,\n    c.description, c.payee, c.notes, c.pending\n  FROM changed c\n  CROSS JOIN src\n  ON CONFLICT (account_id, external_id) WHERE external_id IS NOT NULL\n  DO UPDATE SET\n    transaction_date      = EXCLUDED.transaction_date,\n    booked_at             = EXCLUDED.booked_at,\n    amount_minor          = EXCLUDED.amount_minor,\n    original_amount_minor = EXCLUDED.original_amount_minor,\n    original_currency     = EXCLUDED.original_currency,\n    description           = EXCLUDED.description,\n    payee                 = EXCLUDED.payee,\n    notes                 = EXCLUDED.notes,\n    pending               = EXCLUDED.pending\n  RETURNING (xmax = 0) AS is_insert\n)\nSELECT\n  (SELECT id FROM src) AS import_source_id,\n  (SELECT count(*) FROM incoming) AS received,\n  (SELECT count(*) FROM written WHERE is_insert) AS inserted,\n  (SELECT count(*) FROM written WHERE NOT is_insert) AS updated;",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ [ $json.account_id, $json.period_start, $json.period_end, $json.rows_json ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": { "id": "__CRED_POSTGRES_FINANCE_ID__", "name": "Postgres Finance" }
+      }
+    },
+    {
+      "id": "wf1-wait",
+      "name": "Wait 61 Seconds",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.2,
+      "position": [1680, 200],
+      "parameters": { "resume": "timeInterval", "amount": 61, "unit": "seconds" }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [[{ "node": "Query Monobank Accounts", "type": "main", "index": 0 }]]
+    },
+    "Manual Trigger": {
+      "main": [[{ "node": "Query Monobank Accounts", "type": "main", "index": 0 }]]
+    },
+    "Query Monobank Accounts": {
+      "main": [[{ "node": "Loop Over Accounts", "type": "main", "index": 0 }]]
+    },
+    "Loop Over Accounts": {
+      "main": [[], [{ "node": "Fetch Monobank Statement", "type": "main", "index": 0 }]]
+    },
+    "Fetch Monobank Statement": {
+      "main": [[{ "node": "Normalize Monobank Statement", "type": "main", "index": 0 }]]
+    },
+    "Normalize Monobank Statement": {
+      "main": [[{ "node": "Has Statement Rows", "type": "main", "index": 0 }]]
+    },
+    "Has Statement Rows": {
+      "main": [
+        [{ "node": "Atomic Upsert", "type": "main", "index": 0 }],
+        [{ "node": "Wait 61 Seconds", "type": "main", "index": 0 }]
+      ]
+    },
+    "Atomic Upsert": {
+      "main": [[{ "node": "Wait 61 Seconds", "type": "main", "index": 0 }]]
+    },
+    "Wait 61 Seconds": {
+      "main": [[{ "node": "Loop Over Accounts", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "timezone": "__WORKFLOW_TIMEZONE__" }
+}
