@@ -1,6 +1,0 @@
-**
-!app/
-app/**
-!app/main.py
-!app/kredobank.py
-!app/requirements.txt

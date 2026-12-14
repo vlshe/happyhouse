@@ -1,6 +1,10 @@
-app/
-Dockerfile
-.dockerignore
-__pycache__/
-.pytest_cache/
-*.pyc
+.DS_Store
+.git
+.gitignore
+*.swp
+*.bak
+*.tmp
+*.orig
+*~
+.idea/
+.vscode/

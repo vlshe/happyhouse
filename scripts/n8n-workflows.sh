@@ -320,7 +320,9 @@ cmd_check() {
 
 CLEANUP_PATH=""
 cleanup() {
-  [ -n "$CLEANUP_PATH" ] && rm -rf "$CLEANUP_PATH"
+  if [ -n "$CLEANUP_PATH" ]; then
+    rm -rf "$CLEANUP_PATH"
+  fi
 }
 trap cleanup EXIT
 

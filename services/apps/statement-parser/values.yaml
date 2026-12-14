@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/example/happyhouse-statement-parser
+  repository: ghcr.io/example/kredobank-parser-api
   tag: "0.2.0"
   # When set, the chart renders repository@digest and ignores the tag.
   digest: ""

@@ -57,7 +57,7 @@ Four n8n workflows load bank data into the `finance` database and sync it to Act
 
 #### Set up
 
-1. Deploy the apps. `./scripts/deploy-apps.sh` installs `n8n` and `statement-parser`.
+1. Deploy the apps. `./scripts/deploy-apps.sh` installs `n8n` and `statement-parser`. The `statement-parser` chart pulls the `ghcr.io/example/kredobank-parser-api` image. The `kredobank-parser` repository builds and publishes this image. Set the real image repository and digest in `local/statement-parser.values.yaml`.
 2. Apply the database schema:
 
    ```bash

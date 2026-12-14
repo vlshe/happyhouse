@@ -21,7 +21,7 @@ Add the manual workflow `WF-0`. It reads the Monobank client info and creates th
 
 ### 2. Stateless parser service
 
-Run [`services/apps/statement-parser`](../../services/apps/statement-parser) as a separate `ClusterIP` service in namespace `n8n`. It exposes `POST /v1/kredobank/parse` with the raw file bytes as the request body. The `format` query parameter selects `xlsx` or `pdf`. The service checks the magic bytes and limits the body to 10 MiB. It computes the SHA-256 of the body and returns it with the parsed rows. It keeps no state. A `NetworkPolicy` allows ingress only from the `n8n` main pod.
+Run [`services/apps/statement-parser`](../../services/apps/statement-parser) as a separate `ClusterIP` service in namespace `n8n`. The chart deploys the `ghcr.io/example/kredobank-parser-api` image. The `kredobank-parser` repository holds the parser source and the image build. The service exposes `POST /v1/kredobank/parse` with the raw file bytes as the request body. The `format` query parameter selects `xlsx` or `pdf`. The service checks the magic bytes and limits the body to 10 MiB. It computes the SHA-256 of the body and returns it with the parsed rows. It keeps no state. A `NetworkPolicy` allows ingress only from the `n8n` main pod.
 
 ### 3. Atomic single-statement loads
 
