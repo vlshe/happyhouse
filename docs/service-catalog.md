@@ -55,7 +55,7 @@ Central reference for live releases, pinned chart versions, cluster components, 
 | `jellyarr` images | `lscr.io/linuxserver/{sonarr,radarr,prowlarr,bazarr,qbittorrent}:latest`, `fallenbagel/jellyseerr:latest`, `busybox:latest` | [`jellyarr/values.yaml`](../services/apps/jellyarr/values.yaml) |
 | `actual-budget` images | `actualbudget/actual-server:latest`, `jhonderson/actual-http-api:latest` | [`actual-budget/values.yaml`](../services/apps/actual-budget/values.yaml) |
 | `n8n` images | `docker.n8n.io/n8nio/n8n:3.5.5`, `ghcr.io/n8n-io/runners:3.5.5`, `ghcr.io/searxng/searxng@sha256:649ac027...`, `n8nio/n8n-sandbox-service-{api,runner-dind,sandbox}:1.18.1` | [`n8n/values.yaml`](../services/apps/n8n/values.yaml) |
-| `statement-parser` image | `ghcr.io/vlshe/happyhouse-statement-parser:0.2.0` (digest pin optional) | [`statement-parser/values.yaml`](../services/apps/statement-parser/values.yaml) |
+| `statement-parser` image | `ghcr.io/example/happyhouse-statement-parser:0.2.0` (digest pin optional) | [`statement-parser/values.yaml`](../services/apps/statement-parser/values.yaml) |
 
 ## Nodes
 

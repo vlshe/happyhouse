@@ -287,6 +287,6 @@
   "active": false,
   "settings": {
     "executionOrder": "v1",
-    "timezone": "Europe/Kyiv"
+    "timezone": "__WORKFLOW_TIMEZONE__"
   }
 }

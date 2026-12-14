@@ -98,6 +98,7 @@ Explicitly ALLOWED (do NOT flag these):
 - Generic cluster node names (k3s-server-*, k3s-agent-*)
 - Numeric Linux UIDs/GIDs (runAsUser, runAsGroup, fsGroup)
 - Generic service names, Helm chart defaults, and architecture/feature descriptions
+- Public upstream third-party API endpoints (for example api.monobank.ua)
 
 Respond with EXACTLY one of these two formats and nothing else:
 - If the diff is safe:

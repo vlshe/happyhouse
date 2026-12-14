@@ -1,11 +1,11 @@
 image:
-  repository: ghcr.io/vlshe/happyhouse-statement-parser
+  repository: ghcr.io/example/happyhouse-statement-parser
   tag: "0.2.0"
   # When set, the chart renders repository@digest and ignores the tag.
   digest: ""
   pullPolicy: IfNotPresent
 
-timezone: Europe/Kyiv
+timezone: UTC
 
 service:
   port: 8000

@@ -364,7 +364,7 @@
       ],
       "parameters": {
         "language": "javaScript",
-        "jsCode": "// Build the query parameters of the atomic load ($1..$6 of wf2_load).\nconst parsed = $('Parse Statement').item.json.body;\nconst fileId = $('Check Extension').item.json.id;\nconst summary = parsed.summary;\n\n// The statement period is a pair of Kyiv calendar dates. Store the first and the last second of the period.\nconst periodStart = DateTime.fromISO(String(summary.period_start), { zone: 'Europe/Kyiv' }).startOf('day');\nconst periodEnd = DateTime.fromISO(String(summary.period_end), { zone: 'Europe/Kyiv' })\n  .endOf('day')\n  .set({ millisecond: 0 });\nif (!periodStart.isValid || !periodEnd.isValid) {\n  throw new Error('The parser returned an invalid statement period.');\n}\nif (!/^[0-9a-f]{64}$/.test(String(parsed.content_sha256))) {\n  throw new Error('The parser returned an invalid content_sha256.');\n}\n\nreturn {\n  json: {\n    account_id: $json.account_id,\n    location: `gdrive://${fileId}`,\n    content_sha256: parsed.content_sha256,\n    period_start: periodStart.toISO({ suppressMilliseconds: true }),\n    period_end: periodEnd.toISO({ suppressMilliseconds: true }),\n    transactions_json: JSON.stringify(parsed.transactions ?? []),\n  },\n};\n",
+        "jsCode": "// Build the query parameters of the atomic load ($1..$6 of wf2_load).\nconst parsed = $('Parse Statement').item.json.body;\nconst fileId = $('Check Extension').item.json.id;\nconst summary = parsed.summary;\n\n// The statement period is a pair of Kyiv calendar dates. Store the first and the last second of the period.\nconst periodStart = DateTime.fromISO(String(summary.period_start), { zone: '__WORKFLOW_TIMEZONE__' }).startOf('day');\nconst periodEnd = DateTime.fromISO(String(summary.period_end), { zone: '__WORKFLOW_TIMEZONE__' })\n  .endOf('day')\n  .set({ millisecond: 0 });\nif (!periodStart.isValid || !periodEnd.isValid) {\n  throw new Error('The parser returned an invalid statement period.');\n}\nif (!/^[0-9a-f]{64}$/.test(String(parsed.content_sha256))) {\n  throw new Error('The parser returned an invalid content_sha256.');\n}\n\nreturn {\n  json: {\n    account_id: $json.account_id,\n    location: `gdrive://${fileId}`,\n    content_sha256: parsed.content_sha256,\n    period_start: periodStart.toISO({ suppressMilliseconds: true }),\n    period_end: periodEnd.toISO({ suppressMilliseconds: true }),\n    transactions_json: JSON.stringify(parsed.transactions ?? []),\n  },\n};\n",
         "mode": "runOnceForEachItem"
       }
     },
@@ -695,6 +695,6 @@
   "active": false,
   "settings": {
     "executionOrder": "v1",
-    "timezone": "Europe/Kyiv"
+    "timezone": "__WORKFLOW_TIMEZONE__"
   }
 }

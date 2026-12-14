@@ -107,8 +107,8 @@ def check_file(path, allowed_keys):
     if data.get("active") is not False:
         errors.append("'active' must be false")
     settings = data.get("settings")
-    if not isinstance(settings, dict) or settings.get("timezone") != "Europe/Kyiv":
-        errors.append("'settings.timezone' must be 'Europe/Kyiv'")
+    if not isinstance(settings, dict) or settings.get("timezone") != "__WORKFLOW_TIMEZONE__":
+        errors.append("'settings.timezone' must be '__WORKFLOW_TIMEZONE__'")
 
     for forbidden in ("pinData", "versionId"):
         if forbidden in data:
