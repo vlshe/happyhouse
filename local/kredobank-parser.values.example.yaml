@@ -1,0 +1,5 @@
+# Example. Copy to local/kredobank-parser.values.yaml and set the real values.
+image:
+  repository: ghcr.io/example/kredobank-parser-api
+  # Pin the image by digest. When set, the digest replaces the tag.
+  digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"

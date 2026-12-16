@@ -70,12 +70,14 @@ SELECT
 $sql$;
 
 -- Synthetic account for this test.
-INSERT INTO account (bank_id, iban, name, currency, actual_budget_id, actual_account_id)
-SELECT id, 'UA000000000000000000000000301', 'WF-2 Test Kredo', 'UAH',
-       '00000000-0000-0000-0000-000000000000', 'actual-account-wf2-test'
+INSERT INTO account (bank_id, iban, name, currency)
+SELECT id, 'UA000000000000000000000000301', 'WF-2 Test Kredo', 'UAH'
 FROM bank
 WHERE code = 'kredobank'
 RETURNING id AS acct \gset
+
+INSERT INTO account_actual_target (account_id, actual_budget_id, actual_account_id)
+VALUES (:acct, '00000000-0000-0000-0000-000000000000', 'actual-account-wf2-test');
 
 SELECT encode(digest('wf2-statement-january', 'sha256'), 'hex') AS sha_jan,
        encode(digest('wf2-statement-january-reexport', 'sha256'), 'hex') AS sha_reexport,

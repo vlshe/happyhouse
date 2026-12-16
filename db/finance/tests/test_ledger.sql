@@ -4,6 +4,7 @@ DECLARE
   v_kredo_bank_id smallint;
   v_mono_acct_id int;
   v_kredo_acct_id int;
+  v_mono_target_id int;
   v_api_source_id bigint;
   v_file_source_id bigint;
   v_count int;
@@ -12,13 +13,20 @@ BEGIN
   SELECT id INTO v_mono_bank_id FROM bank WHERE code = 'monobank';
   SELECT id INTO v_kredo_bank_id FROM bank WHERE code = 'kredobank';
 
-  INSERT INTO account (bank_id, external_id, iban, name, currency, actual_budget_id, actual_account_id)
-  VALUES (v_mono_bank_id, 'mono-test-1', 'UA000000000000000000000000101', 'Test Mono', 'UAH', '00000000-0000-0000-0000-000000000000', 'actual-account-mono-test')
+  INSERT INTO account (bank_id, external_id, iban, name, currency)
+  VALUES (v_mono_bank_id, 'mono-test-1', 'UA000000000000000000000000101', 'Test Mono', 'UAH')
   RETURNING id INTO v_mono_acct_id;
 
-  INSERT INTO account (bank_id, iban, name, currency, actual_budget_id, actual_account_id)
-  VALUES (v_kredo_bank_id, 'UA000000000000000000000000102', 'Test Kredo', 'UAH', '00000000-0000-0000-0000-000000000000', 'actual-account-kredo-test')
+  INSERT INTO account_actual_target (account_id, actual_budget_id, actual_account_id)
+  VALUES (v_mono_acct_id, '00000000-0000-0000-0000-000000000000', 'actual-account-mono-test')
+  RETURNING id INTO v_mono_target_id;
+
+  INSERT INTO account (bank_id, iban, name, currency)
+  VALUES (v_kredo_bank_id, 'UA000000000000000000000000102', 'Test Kredo', 'UAH')
   RETURNING id INTO v_kredo_acct_id;
+
+  INSERT INTO account_actual_target (account_id, actual_budget_id, actual_account_id)
+  VALUES (v_kredo_acct_id, '00000000-0000-0000-0000-000000000000', 'actual-account-kredo-test');
 
   INSERT INTO import_source (account_id, kind, period_start, period_end)
   VALUES (v_mono_acct_id, 'api', TIMESTAMPTZ '2026-01-01 00:00:00+02', TIMESTAMPTZ '2026-01-07 00:00:00+02')
@@ -38,13 +46,14 @@ BEGIN
   END IF;
 
   -- 2. Mark synced -> leaves v_actual_pending
-  UPDATE transaction SET actual_synced_at = now() WHERE external_id = 'm1';
+  INSERT INTO transaction_actual_sync (transaction_id, target_id, synced_at)
+  SELECT id, v_mono_target_id, now() FROM transaction WHERE external_id = 'm1';
   SELECT count(*) INTO v_count FROM v_actual_pending;
   IF v_count <> 0 THEN
     RAISE EXCEPTION 'Expected 0 pending rows after sync, got %', v_count;
   END IF;
 
-  -- 3. Hold settles -> trigger clears actual_synced_at so it re-appears in v_actual_pending
+  -- 3. Hold settles -> trigger deletes sync rows so it re-appears in v_actual_pending
   UPDATE transaction SET pending = false WHERE external_id = 'm1';
   SELECT cleared INTO v_cleared FROM v_actual_pending WHERE imported_payee = 'Coffee';
   IF v_cleared IS NOT TRUE THEN

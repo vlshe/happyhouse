@@ -11,30 +11,33 @@ Bank data must reach Actual Budget without manual entry. Monobank has a personal
 
 ### 1. Decoupled workflows with one manual onboarding workflow
 
-Use three scheduled workflows that share only the `finance` database. A failure in one workflow does not stop the others.
+Use four scheduled workflows that share only the `finance` database. A failure in one workflow does not stop the others.
 
 - `WF-1` fetches Monobank statements daily at 06:00.
 - `WF-2` loads Kredobank files from Google Drive every 15 minutes.
 - `WF-3` syncs pending transactions to Actual Budget every 15 minutes.
+- `WF-4` loads Monobank statement files (`pdf`, `xls`, `xlsx`, `csv`) from Google Drive every 15 minutes.
 
 Add the manual workflow `WF-0`. It reads the Monobank client info and creates the Monobank accounts. The workflow files are in [`services/apps/n8n/workflows/finance`](../../services/apps/n8n/workflows/finance). Each file has `active: false`. The owner activates them after the import.
 
-### 2. Stateless parser service
+### 2. Stateless parser services
 
-Run [`services/apps/statement-parser`](../../services/apps/statement-parser) as a separate `ClusterIP` service in namespace `n8n`. The chart deploys the `ghcr.io/example/kredobank-parser-api` image. The `kredobank-parser` repository holds the parser source and the image build. The service exposes `POST /v1/kredobank/parse` with the raw file bytes as the request body. The `format` query parameter selects `xlsx` or `pdf`. The service checks the magic bytes and limits the body to 10 MiB. It computes the SHA-256 of the body and returns it with the parsed rows. It keeps no state. A `NetworkPolicy` allows ingress only from the `n8n` main pod.
+Run [`services/apps/monobank-parser`](../../services/apps/monobank-parser) and [`services/apps/kredobank-parser`](../../services/apps/kredobank-parser) as separate `ClusterIP` services in namespace `n8n`. Each service runs its own parser image and depends on no other parser. The `monobank-parser` repository holds the Monobank API source and builds `ghcr.io/example/monobank-parser-api`. The `kredobank-parser` repository holds the Kredobank API source and builds `ghcr.io/example/kredobank-parser-api`. The Monobank service exposes `POST /v1/monobank/parse` (`pdf`, `xls`, `xlsx`, `csv`) with raw file bytes as the request body. The Kredobank service exposes `POST /v1/kredobank/parse` (`xlsx`, `pdf`) with raw file bytes as the request body. Each service checks magic bytes, limits the body to 10 MiB, bounds concurrent uploads, and enforces a parse timeout. Each computes the SHA-256 of the body and returns it with the parsed rows. Each keeps no state. A `NetworkPolicy` allows ingress only from the `n8n` main pod.
 
-### 3. Atomic single-statement loads
+### 3. Atomic single-statement loads and cross-source deduplication
 
 Each load is one SQL statement with common table expressions (CTEs). The statement writes the `import_source` row and the `transaction` rows together. A failed statement leaves no partial import.
 
 - Duplicate files: `import_source` has a unique index on `(account_id, content_sha256)`.
-- Duplicate rows: `transaction` has a unique index on `(account_id, external_id)`.
+- Duplicate rows: `transaction` has a unique index on `(account_id, external_id)` and an index on `(account_id, booked_at)`.
 - Kredobank rows use the `external_id` value `posted_date:doc_number`.
-- Monobank rows use the Monobank statement item ID as `external_id`. `WF-1` updates a row only when a value changed.
+- Monobank API rows use the Monobank statement item ID as `external_id`. `WF-1` adopts any matching `mono:%` file row on `(account_id, booked_at, amount_minor)` before inserting, so `id`, `uid`, and the original `import_source_id` stay stable. Adoption copies the API fields into the row. A material change requeues the Actual sync targets. `WF-1` updates a row only when a value changed. `WF-1` locks the target rows in ascending `id` order before it writes, the same order `WF-3` uses to acknowledge rows, so the two workflows cannot deadlock.
+- Monobank API coverage: a complete response, including an empty or unchanged response, records one `api` `import_source` row for its window unless existing rows already cover the window. A capped response (500 items) records no coverage and splits into two child windows. The manual backfill treats a window as covered when the union of the recorded `api` windows of the account contains it. Scheduled daily refreshes do not depend on coverage.
+- Monobank file rows use a deterministic `mono:...` `external_id`. `WF-4` resolves PDF/XLS/XLSX files by `(bank, iban, currency)` and CSV files by explicit folder binding or unique `(bank, currency)`. `WF-4` skips rows where `(account_id, booked_at, amount_minor)` already exists in `transaction`.
 
 ### 4. Scheduled sync with an optimistic concurrency guard
 
-`WF-3` runs every 15 minutes. It selects rows from the view `v_actual_pending` together with `updated_at::text`. It sends the rows to the Actual HTTP API in batches of at most 100 rows. It then sets `actual_synced_at` only for rows where `updated_at` is still equal to the selected value. A row that changed during the sync stays pending and goes out in the next run.
+`WF-3` runs every 15 minutes. It selects rows from the view `v_actual_pending` together with `target_id` and `updated_at::text`. Each bank account can map to one or more Actual Budget targets in `account_actual_target`. `WF-3` sends rows to the Actual HTTP API in batches of at most 100 rows per `(actual_budget_id, account)`. It then inserts rows into `transaction_actual_sync` only where `transaction.updated_at` still equals the selected value. A row that changed during the sync stays pending and goes out in the next run.
 
 ### 5. Non-UUID placeholder tokens in workflow JSON
 

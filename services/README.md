@@ -19,7 +19,8 @@ Helm charts, upstream values files, and Secret Zero templates for all cluster wo
 | `apps/jellyarr` | Own templates (6 media apps + PV/PVCs) | `jellyarr` | `media` | `deploy-apps.sh` |
 | `apps/actual-budget` | Own templates (server, API, `InfisicalSecret`) | `actual-budget` | `default` | `deploy-apps.sh` |
 | `apps/n8n` | Own templates (`n8n`, `task-runner`, `InfisicalSecret`) | `n8n` | `n8n` | `deploy-apps.sh` |
-| `apps/statement-parser` | Own templates (`ClusterIP` parser API, `NetworkPolicy`) | `statement-parser` | `n8n` | `deploy-apps.sh` |
+| `apps/monobank-parser` | Own templates (`ClusterIP` parser API, `NetworkPolicy`) | `monobank-parser` | `n8n` | `deploy-apps.sh` |
+| `apps/kredobank-parser` | Own templates (`ClusterIP` parser API, `NetworkPolicy`) | `kredobank-parser` | `n8n` | `deploy-apps.sh` |
 
 Additional files:
 

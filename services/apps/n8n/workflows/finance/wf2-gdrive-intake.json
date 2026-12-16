@@ -199,7 +199,7 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "=http://statement-parser.n8n.svc.cluster.local:8000/v1/kredobank/parse?format={{ $('Check Extension').item.json.format }}",
+        "url": "=http://kredobank-parser.n8n.svc.cluster.local:8000/v1/kredobank/parse?format={{ $('Check Extension').item.json.format }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [

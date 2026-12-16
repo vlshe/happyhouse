@@ -51,6 +51,7 @@ Defined in [`.env.example`](../.env.example); loaded from `<repo-root>/.env` (gi
 | `DRY_RUN` | `0` | `scripts/lib.sh` | `1` runs Helm/kubectl in client dry-run mode |
 | `KUBE_CONTEXT` | current context | `scripts/lib.sh` | Passes `--context` / `--kube-context` |
 | `HELM_WAIT`, `HELM_INFISICAL` | `0`, `0` | `scripts/lib.sh` | Internal flags used by deploy scripts |
+| `REMOVE_STATEMENT_PARSER` | `0` | `scripts/deploy-apps.sh` | `1` uninstalls the legacy `statement-parser` release in `n8n` after both parser rollouts |
 | `CONFIRM_DESTROY` | unset | `scripts/destroy-cluster.sh` | Must equal `yes` to destroy stacks |
 | `INFISICAL_ENV_SLUG` | `dev` | `scripts/verify-infisical-sync.sh` | Target Infisical environment |
 | `PROXMOX_PASS`, `PROXMOX_ROLE`, `PROXMOX_USER` | prompt, `TerraformProv`, `terraform-prov@pve` | `terraform/scripts/add-proxmox-user.sh` | Proxmox IAM bootstrap settings |

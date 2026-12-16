@@ -2,10 +2,12 @@
 # Step 5 of the deploy path: the application releases.
 # Step 4 is the manual Infisical configuration (see docs/guides/bootstrap-walkthrough.md).
 # This script changes the cluster. Set DRY_RUN=1 for a run with no change.
-# The script does not wait for the pods. Check them after the run.
+# The script waits for the monobank-parser and kredobank-parser rollouts.
 #
 # Optional: KUBE_CONTEXT, local/infisical.yaml, local/jellyarr.values.yaml,
-# local/actual-budget.values.yaml, local/n8n.values.yaml, local/statement-parser.values.yaml.
+# local/actual-budget.values.yaml, local/n8n.values.yaml,
+# local/monobank-parser.values.yaml, local/kredobank-parser.values.yaml.
+# Set REMOVE_STATEMENT_PARSER=1 to uninstall the legacy statement-parser release.
 set -euo pipefail
 
 # shellcheck source=scripts/lib.sh
@@ -33,6 +35,23 @@ echo "== Step 3: n8n =="
 ensure_namespace n8n
 HELM_INFISICAL=1 helm_release postgresql-operator infra services/infra/postgresql-operator
 HELM_INFISICAL=1 helm_release n8n n8n services/apps/n8n
-helm_release statement-parser n8n services/apps/statement-parser
+helm_release monobank-parser n8n services/apps/monobank-parser
+helm_release kredobank-parser n8n services/apps/kredobank-parser
+
+if ! is_dry_run; then
+  kube -n n8n rollout status deployment/monobank-parser --timeout=5m
+  kube -n n8n rollout status deployment/kredobank-parser --timeout=5m
+fi
+
+if [ "${REMOVE_STATEMENT_PARSER:-0}" = "1" ]; then
+  helm_uninstall_if_present statement-parser n8n
+else
+  present=0
+  helm_release_present statement-parser n8n || present=$?
+  if [ "$present" = "0" ]; then
+    echo "note: statement-parser still runs in namespace n8n"
+    echo "note: set REMOVE_STATEMENT_PARSER=1 to uninstall it"
+  fi
+fi
 
 echo "== Application releases applied =="
