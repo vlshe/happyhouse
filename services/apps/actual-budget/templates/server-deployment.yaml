@@ -21,7 +21,7 @@ spec:
       containers:
         - name: actual-server
           image: "{{ .Values.actualServer.image.repository }}:{{ .Values.actualServer.image.tag }}"
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: {{ .Values.actualServer.image.pullPolicy | default "Always" }}
           ports:
             - name: http
               containerPort: {{ .Values.actualServer.service.port }}

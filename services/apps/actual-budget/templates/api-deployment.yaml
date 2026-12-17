@@ -22,7 +22,7 @@ spec:
       containers:
         - name: actual-http-api
           image: "{{ .Values.actualHttpApi.image.repository }}:{{ .Values.actualHttpApi.image.tag }}"
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: {{ .Values.actualHttpApi.image.pullPolicy | default "Always" }}
           ports:
             - name: http
               containerPort: {{ .Values.actualHttpApi.service.port }}
