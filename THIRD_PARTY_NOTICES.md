@@ -45,11 +45,11 @@ Local modifications:
 
 | Item | Value |
 |---|---|
-| Location | `kredobank-parser` repository (`pymupdf`, used by the `kredobank-parser-api` image) |
+| Location | `monobank-parser` and `kredobank-parser` repositories (`pymupdf`, used by the `monobank-parser-api` and `kredobank-parser-api` images) |
 | Upstream | `pymupdf/PyMuPDF` |
 | License | GNU AGPL-3.0 (Artifex commercial license available) |
 
-The `kredobank-parser-api` image installs `PyMuPDF` at build time. The `statement-parser` chart deploys this image. The service is internal to the cluster (`ClusterIP`). The repository does not vendor the library.
+The `monobank-parser-api` and `kredobank-parser-api` images install `PyMuPDF` at build time. The `monobank-parser` and `kredobank-parser` charts deploy these images. Both services are internal to the cluster (`ClusterIP`). The repository does not vendor the library.
 
 ## External software installed at deploy time
 

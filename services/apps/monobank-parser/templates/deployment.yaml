@@ -1,19 +1,19 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "statement-parser.fullname" . }}
+  name: {{ include "monobank-parser.fullname" . }}
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "statement-parser.labels" . | nindent 4 }}
+    {{- include "monobank-parser.labels" . | nindent 4 }}
 spec:
   replicas: 1
   selector:
     matchLabels:
-      {{- include "statement-parser.selectorLabels" . | nindent 6 }}
+      {{- include "monobank-parser.selectorLabels" . | nindent 6 }}
   template:
     metadata:
       labels:
-        {{- include "statement-parser.selectorLabels" . | nindent 8 }}
+        {{- include "monobank-parser.selectorLabels" . | nindent 8 }}
     spec:
       {{- with .Values.nodeSelector }}
       nodeSelector:
@@ -22,8 +22,8 @@ spec:
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
-        - name: statement-parser
-          image: {{ include "statement-parser.image" . | quote }}
+        - name: monobank-parser
+          image: {{ include "monobank-parser.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}

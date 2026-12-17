@@ -46,18 +46,19 @@ kubectl get cronjob,jobs -n infra
 
 ### Personal finance workflows
 
-Four n8n workflows load bank data into the `finance` database and sync it to Actual Budget. See [ADR 0005](adr/0005-personal-finance-ingestion.md).
+Five n8n workflows load bank data into the `finance` database and sync it to Actual Budget. See [ADR 0005](adr/0005-personal-finance-ingestion.md).
 
 | Workflow | Trigger | Task |
 |---|---|---|
 | `WF-0` | Manual | Reads Monobank client info and creates the Monobank accounts |
-| `WF-1` | Daily at 06:00 | Fetches Monobank statements and upserts transactions |
+| `WF-1` | Daily at 06:00 | Fetches Monobank statements, adopts `mono:%` rows, and upserts transactions |
 | `WF-2` | Every 15 minutes | Parses Kredobank statement files from Google Drive and loads them |
 | `WF-3` | Every 15 minutes | Sends pending transactions to Actual Budget |
+| `WF-4` | Every 15 minutes | Parses Monobank statement files (`pdf`, `xls`, `xlsx`, `csv`) from Google Drive and loads them |
 
 #### Set up
 
-1. Deploy the apps. `./scripts/deploy-apps.sh` installs `n8n` and `statement-parser`. The `statement-parser` chart pulls the `ghcr.io/example/kredobank-parser-api` image. The `kredobank-parser` repository builds and publishes this image. Set the real image repository and digest in `local/statement-parser.values.yaml`.
+1. Deploy the apps. `./scripts/deploy-apps.sh` installs `n8n`, `monobank-parser`, and `kredobank-parser`. The `monobank-parser` chart pulls the `ghcr.io/example/monobank-parser-api` image. The `kredobank-parser` chart pulls the `ghcr.io/example/kredobank-parser-api` image. Each parser repository builds and publishes its own image. Set the real image repository and digest in `local/monobank-parser.values.yaml` and `local/kredobank-parser.values.yaml`.
 2. Apply the database schema:
 
    ```bash
@@ -80,19 +81,24 @@ Four n8n workflows load bank data into the `finance` database and sync it to Act
    ./scripts/n8n-workflows.sh import
    ```
 
-   Imported workflows are inactive. Activate `WF-1`, `WF-2`, and `WF-3` in the n8n UI after the tests below.
-7. Run `WF-0` manually. It creates one account for each Monobank account.
-8. Create the Kredobank accounts with their IBAN and currency. Use `local/finance-seeds.example.sql` as a template. `WF-2` finds an account by IBAN and currency.
-9. Set `actual_budget_id` and `actual_account_id` for each account. `WF-3` skips accounts without these values.
+   Imported workflows are inactive. Activate `WF-1`, `WF-2`, `WF-3`, and `WF-4` in the n8n UI after the tests below.
+7. Apply the [reference bank seed](../db/finance/seeds/001_reference.sql) with a trusted database client. The migration script does not apply seeds. Run `WF-0` manually. It creates one account for each Monobank account.
+8. Create each Kredobank account in `account`. Set `bank_id` to the `bank.id` where `bank.code = 'kredobank'`. Set `iban`, `name`, and `currency`. See the [account schema](../db/finance/migrations/202612130001_initial_schema.sql). `WF-2` matches the bank, IBAN, and currency.
+9. Add one or more `account_actual_target` rows for each account. Set `account_id`, `actual_budget_id`, and `actual_account_id`. `WF-3` skips accounts without target rows.
+10. Replace the legacy `statement-parser` release. Run `./scripts/deploy-apps.sh` to deploy `monobank-parser` and `kredobank-parser` and wait for their rollouts. Switch the active `WF-2` and `WF-4` workflows to the new parser routes. Verify both routes. Then uninstall the legacy release:
+
+    ```bash
+    REMOVE_STATEMENT_PARSER=1 ./scripts/deploy-apps.sh
+    ```
 
 #### Reprocess Google Drive files
 
 1. Open the `failed` or `unsupported` folder in Google Drive.
 2. Fix the cause. Examples: a wrong file format or an account that does not exist in `account`.
 3. Move the file to the inbox folder.
-4. Wait for the next `WF-2` run, or run `WF-2` manually.
+4. Wait for the next `WF-2` or `WF-4` run, or run the workflow manually.
 
-A file that `WF-2` already loaded adds no rows. The SHA-256 of the file content is unique for each account.
+A file that `WF-2` or `WF-4` already loaded adds no rows. The SHA-256 of the file content is unique for each account.
 
 #### Known limitations
 

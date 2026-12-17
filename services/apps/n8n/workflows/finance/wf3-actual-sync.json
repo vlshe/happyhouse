@@ -45,7 +45,7 @@
       "parameters": {
         "resource": "database",
         "operation": "executeQuery",
-        "query": "SELECT\n  v.id,\n  v.actual_budget_id,\n  v.account,\n  v.date::text,\n  v.amount::integer,\n  v.imported_id,\n  v.payee_name,\n  v.imported_payee,\n  v.notes,\n  v.cleared,\n  t.updated_at::text AS updated_at\nFROM v_actual_pending v\nJOIN transaction t ON t.id = v.id\nORDER BY v.actual_budget_id, v.account, v.date, v.id;",
+        "query": "SELECT\n  v.id,\n  v.target_id,\n  v.actual_budget_id,\n  v.account,\n  v.date::text,\n  v.amount::integer,\n  v.imported_id,\n  v.payee_name,\n  v.imported_payee,\n  v.notes,\n  v.cleared,\n  t.updated_at::text AS updated_at\nFROM v_actual_pending v\nJOIN transaction t ON t.id = v.id\nORDER BY v.actual_budget_id, v.account, v.date, v.id, v.target_id;",
         "options": {
           "queryBatching": "independently"
         }
@@ -68,7 +68,7 @@
       ],
       "parameters": {
         "language": "javaScript",
-        "jsCode": "// Group the pending rows by (actual_budget_id, account) into batches of at most 100 rows.\nconst MAX_BATCH = 100;\nconst rows = $input.all().map((item) => item.json).filter((row) => row && row.id !== undefined && row.id !== null);\nif (rows.length === 0) {\n  return [];\n}\n\nconst groups = new Map();\nfor (const row of rows) {\n  const key = JSON.stringify([row.actual_budget_id, row.account]);\n  if (!groups.has(key)) {\n    groups.set(key, []);\n  }\n  groups.get(key).push(row);\n}\n\nconst out = [];\nfor (const groupRows of groups.values()) {\n  for (let start = 0; start < groupRows.length; start += MAX_BATCH) {\n    const batch = groupRows.slice(start, start + MAX_BATCH);\n    out.push({\n      json: {\n        actual_budget_id: batch[0].actual_budget_id,\n        account: batch[0].account,\n        payload: {\n          transactions: batch.map((r) => ({\n            account: r.account,\n            date: r.date,\n            amount: Number(r.amount),\n            payee_name: r.payee_name,\n            imported_payee: r.imported_payee,\n            imported_id: r.imported_id,\n            notes: r.notes,\n            cleared: r.cleared,\n          })),\n          defaultCleared: true,\n          dryRun: false,\n          reimportDeleted: false,\n          payeeNameNormalization: 'original',\n        },\n        ack_rows_json: JSON.stringify(batch.map((r) => ({ id: r.id, updated_at: r.updated_at }))),\n      },\n    });\n  }\n}\nreturn out;\n",
+        "jsCode": "// Group the pending rows by (actual_budget_id, account) into batches of at most 100 rows.\nconst MAX_BATCH = 100;\nconst rows = $input.all().map((item) => item.json).filter((row) => row && row.id !== undefined && row.id !== null);\nif (rows.length === 0) {\n  return [];\n}\n\nconst groups = new Map();\nfor (const row of rows) {\n  const key = JSON.stringify([row.actual_budget_id, row.account]);\n  if (!groups.has(key)) {\n    groups.set(key, []);\n  }\n  groups.get(key).push(row);\n}\n\nconst out = [];\nfor (const groupRows of groups.values()) {\n  for (let start = 0; start < groupRows.length; start += MAX_BATCH) {\n    const batch = groupRows.slice(start, start + MAX_BATCH);\n    out.push({\n      json: {\n        actual_budget_id: batch[0].actual_budget_id,\n        account: batch[0].account,\n        payload: {\n          transactions: batch.map((r) => ({\n            account: r.account,\n            date: r.date,\n            amount: Number(r.amount),\n            payee_name: r.payee_name,\n            imported_payee: r.imported_payee,\n            imported_id: r.imported_id,\n            notes: r.notes,\n            cleared: r.cleared,\n          })),\n          defaultCleared: true,\n          dryRun: false,\n          reimportDeleted: false,\n          payeeNameNormalization: 'original',\n        },\n        ack_rows_json: JSON.stringify(batch.map((r) => ({ id: r.id, target_id: r.target_id, updated_at: r.updated_at }))),\n      },\n    });\n  }\n}\nreturn out;\n",
         "mode": "runOnceForAllItems"
       }
     },
@@ -171,7 +171,7 @@
       "parameters": {
         "resource": "database",
         "operation": "executeQuery",
-        "query": "UPDATE transaction t\nSET actual_synced_at = now()\nFROM jsonb_to_recordset($1::jsonb) AS r(id bigint, updated_at text)\nWHERE t.id = r.id\n  AND t.updated_at = r.updated_at::timestamptz\n  AND t.actual_synced_at IS NULL;",
+        "query": "WITH acked AS (\n  SELECT r.id, r.target_id, r.updated_at::timestamptz AS seen_at\n  FROM jsonb_to_recordset($1::jsonb) AS r(id bigint, target_id int, updated_at text)\n),\nlocked AS (\n  SELECT t.id, a.target_id\n  FROM transaction t\n  JOIN acked a ON a.id = t.id\n  JOIN account_actual_target tgt ON tgt.id = a.target_id AND tgt.account_id = t.account_id\n  WHERE t.updated_at = a.seen_at\n  ORDER BY t.id\n  FOR SHARE OF t\n)\nINSERT INTO transaction_actual_sync (transaction_id, target_id, synced_at)\nSELECT id, target_id, now() FROM locked\nON CONFLICT (transaction_id, target_id) DO NOTHING;",
         "options": {
           "queryBatching": "independently",
           "queryReplacement": "={{ [$('Loop Over Batches').item.json.ack_rows_json] }}"

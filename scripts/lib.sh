@@ -150,3 +150,46 @@ helm_release() {
       "$@" "${LOCAL_VALUES[@]}" "${wait_args[@]}"
   fi
 }
+
+# helm_release_present <release> <namespace>: return 0 when a deployed Helm
+# release exists, 1 when it does not, and 2 when the list fails.
+# `helm list` without --all lists only deployed releases, so a release
+# uninstalled with --keep-history (status "uninstalled") is reported absent.
+# Do not add --all: it would list that release and make the later uninstall fail.
+helm_release_present() {
+  local release="$1" namespace="$2" out ctx_args=()
+  if [ -n "${KUBE_CONTEXT:-}" ]; then
+    ctx_args=(--kube-context "$KUBE_CONTEXT")
+  fi
+  if out="$(helm list -n "$namespace" "${ctx_args[@]}" --filter "^${release}\$" -q)"; then
+    if [ -n "$out" ]; then
+      return 0
+    fi
+    return 1
+  fi
+  echo "WARNING: helm list -n ${namespace} failed" >&2
+  return 2
+}
+
+# helm_uninstall_if_present <release> <namespace>: uninstall a deployed Helm
+# release when it is present. Absence is success. A list failure is fatal.
+# In DRY_RUN=1 mode print the planned action and never uninstall.
+helm_uninstall_if_present() {
+  local release="$1" namespace="$2" ctx_args=() present=0
+  if [ -n "${KUBE_CONTEXT:-}" ]; then
+    ctx_args=(--kube-context "$KUBE_CONTEXT")
+  fi
+  helm_release_present "$release" "$namespace" || present=$?
+  if [ "$present" = "1" ]; then
+    return 0
+  fi
+  if [ "$present" = "2" ]; then
+    echo "ERROR: helm list failed; cannot uninstall ${namespace}/${release}" >&2
+    exit 1
+  fi
+  if is_dry_run; then
+    echo "dry run: would uninstall ${namespace}/${release}"
+    return 0
+  fi
+  helm uninstall "$release" -n "$namespace" "${ctx_args[@]}"
+}

@@ -19,7 +19,8 @@ Central reference for live releases, pinned chart versions, cluster components, 
 | `jellyarr` | `media` | [`services/apps/jellyarr`](../services/apps/jellyarr) | Own templates | `1.0.0` | `{sonarr,radarr,prowlarr,bazarr,jellyseerr,qbittorrent}.example.com` | Static NFS `/media` & `/Tank`; `nfs-appdata-csi`; `local-path` SQLite | None | [`deploy-apps.sh`](../scripts/deploy-apps.sh) |
 | `actual-budget` | `default` | [`services/apps/actual-budget`](../services/apps/actual-budget) | Own templates | `latest` | `budget.example.com`, `budget-api.example.com` | `local-path` 2Gi | Infisical -> `actual-budget-api-secret` | [`deploy-apps.sh`](../scripts/deploy-apps.sh) |
 | `n8n` | `n8n` | [`services/apps/n8n`](../services/apps/n8n) | Own templates | `3.5.5` | `n8n.example.com` | External PG; `nfs-appdata-csi` 5Gi | Infisical -> `n8n-db-secret`, `n8n-app-secret`, `n8n-sandbox-secret` | [`deploy-apps.sh`](../scripts/deploy-apps.sh) |
-| `statement-parser` | `n8n` | [`services/apps/statement-parser`](../services/apps/statement-parser) | Own templates | `0.2.0` | - (`ClusterIP` `statement-parser:8000`) | None | None | [`deploy-apps.sh`](../scripts/deploy-apps.sh) |
+| `monobank-parser` | `n8n` | [`services/apps/monobank-parser`](../services/apps/monobank-parser) | Own templates | `0.1.0` | - (`ClusterIP` `monobank-parser:8000`) | None | None | [`deploy-apps.sh`](../scripts/deploy-apps.sh) |
+| `kredobank-parser` | `n8n` | [`services/apps/kredobank-parser`](../services/apps/kredobank-parser) | Own templates | `0.2.0` | - (`ClusterIP` `kredobank-parser:8000`) | None | None | [`deploy-apps.sh`](../scripts/deploy-apps.sh) |
 
 ### Chart versions
 
@@ -28,7 +29,8 @@ Central reference for live releases, pinned chart versions, cluster components, 
 | [services/apps/actual-budget](../services/apps/actual-budget) | 0.1.0 | - | - |
 | [services/apps/jellyarr](../services/apps/jellyarr) | 1.0.0 | - | - |
 | [services/apps/n8n](../services/apps/n8n) | 0.1.0 | - | - |
-| [services/apps/statement-parser](../services/apps/statement-parser) | 0.1.0 | - | - |
+| [services/apps/monobank-parser](../services/apps/monobank-parser) | 0.1.0 | - | - |
+| [services/apps/kredobank-parser](../services/apps/kredobank-parser) | 0.1.0 | - | - |
 | [services/infisical/operator](../services/infisical/operator) | 1.0.0 | secrets-operator | 0.10.29 |
 | [services/infisical/vault](../services/infisical/vault) | 0.1.0 | infisical | 0.4.2 |
 | [services/infra/init-meta](../services/infra/init-meta) | 1.0.0 | nfs-csi | 0.1.0 |
@@ -55,7 +57,8 @@ Central reference for live releases, pinned chart versions, cluster components, 
 | `jellyarr` images | `lscr.io/linuxserver/{sonarr,radarr,prowlarr,bazarr,qbittorrent}:latest`, `fallenbagel/jellyseerr:latest`, `busybox:latest` | [`jellyarr/values.yaml`](../services/apps/jellyarr/values.yaml) |
 | `actual-budget` images | `actualbudget/actual-server:latest`, `jhonderson/actual-http-api:latest` | [`actual-budget/values.yaml`](../services/apps/actual-budget/values.yaml) |
 | `n8n` images | `docker.n8n.io/n8nio/n8n:3.5.5`, `ghcr.io/n8n-io/runners:3.5.5`, `ghcr.io/searxng/searxng@sha256:649ac027...`, `n8nio/n8n-sandbox-service-{api,runner-dind,sandbox}:1.18.1` | [`n8n/values.yaml`](../services/apps/n8n/values.yaml) |
-| `statement-parser` image | `ghcr.io/example/kredobank-parser-api:0.2.0` (digest pin optional) | [`statement-parser/values.yaml`](../services/apps/statement-parser/values.yaml) |
+| `monobank-parser` image | `ghcr.io/example/monobank-parser-api:0.1.0` (digest pin optional) | [`monobank-parser/values.yaml`](../services/apps/monobank-parser/values.yaml) |
+| `kredobank-parser` image | `ghcr.io/example/kredobank-parser-api:0.2.0` (digest pin optional) | [`kredobank-parser/values.yaml`](../services/apps/kredobank-parser/values.yaml) |
 
 ## Nodes
 

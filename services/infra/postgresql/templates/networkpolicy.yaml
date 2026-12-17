@@ -18,6 +18,8 @@ spec:
             cidr: 10.0.3.0/24
         - ipBlock:
             cidr: 10.0.2.0/24
+        - ipBlock:
+            cidr: 10.0.0.0/24
       ports:
         - protocol: TCP
           port: 5432

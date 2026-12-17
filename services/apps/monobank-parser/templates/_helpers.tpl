@@ -1,14 +1,14 @@
 {{/*
 Expand the name of the chart.
 */}}
-{{- define "statement-parser.name" -}}
+{{- define "monobank-parser.name" -}}
 {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
 Create a default fully qualified app name.
 */}}
-{{- define "statement-parser.fullname" -}}
+{{- define "monobank-parser.fullname" -}}
 {{- if .Values.fullnameOverride }}
 {{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
 {{- else }}
@@ -24,8 +24,8 @@ Create a default fully qualified app name.
 {{/*
 Common labels.
 */}}
-{{- define "statement-parser.labels" -}}
-app.kubernetes.io/name: {{ include "statement-parser.name" . }}
+{{- define "monobank-parser.labels" -}}
+app.kubernetes.io/name: {{ include "monobank-parser.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
@@ -33,15 +33,15 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{/*
 Selector labels.
 */}}
-{{- define "statement-parser.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "statement-parser.name" . }}
+{{- define "monobank-parser.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "monobank-parser.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
 Container image reference. A digest takes priority over the tag.
 */}}
-{{- define "statement-parser.image" -}}
+{{- define "monobank-parser.image" -}}
 {{- if .Values.image.digest -}}
 {{ .Values.image.repository }}@{{ .Values.image.digest }}
 {{- else -}}
