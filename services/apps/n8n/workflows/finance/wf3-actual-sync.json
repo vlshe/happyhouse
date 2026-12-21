@@ -3,6 +3,13 @@
   "name": "WF-3: Postgres -> Actual Budget Sync",
   "nodes": [
     {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {}
+          ]
+        }
+      },
       "id": "wf3-schedule",
       "name": "Schedule Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
@@ -10,100 +17,77 @@
       "position": [
         0,
         0
-      ],
-      "parameters": {
-        "rule": {
-          "interval": [
-            {
-              "field": "minutes",
-              "minutesInterval": 15
-            }
-          ]
-        }
-      }
+      ]
     },
     {
+      "parameters": {},
       "id": "wf3-manual",
       "name": "Manual Trigger",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
       "position": [
         0,
-        200
-      ],
-      "parameters": {}
+        208
+      ]
     },
     {
-      "id": "wf3-query-pending",
-      "name": "Select Pending Transactions",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
-      "position": [
-        240,
-        100
-      ],
       "parameters": {
-        "resource": "database",
         "operation": "executeQuery",
         "query": "SELECT\n  v.id,\n  v.target_id,\n  v.actual_budget_id,\n  v.account,\n  v.date::text,\n  v.amount::integer,\n  v.imported_id,\n  v.payee_name,\n  v.imported_payee,\n  v.notes,\n  v.cleared,\n  t.updated_at::text AS updated_at\nFROM v_actual_pending v\nJOIN transaction t ON t.id = v.id\nORDER BY v.actual_budget_id, v.account, v.date, v.id, v.target_id;",
         "options": {
           "queryBatching": "independently"
         }
       },
+      "id": "wf3-query-pending",
+      "name": "Select Pending Transactions",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        240,
+        96
+      ],
       "credentials": {
         "postgres": {
           "id": "__CRED_POSTGRES_FINANCE_ID__",
-          "name": "Postgres Finance"
+          "name": "Postgres account"
         }
       }
     },
     {
+      "parameters": {
+        "jsCode": "// Group the pending rows by (actual_budget_id, account) into batches of at most 100 rows.\nconst MAX_BATCH = 100;\nconst rows = $input.all().map((item) => item.json).filter((row) => row && row.id !== undefined && row.id !== null);\nif (rows.length === 0) {\n  return [];\n}\n\nconst groups = new Map();\nfor (const row of rows) {\n  const key = JSON.stringify([row.actual_budget_id, row.account]);\n  if (!groups.has(key)) {\n    groups.set(key, []);\n  }\n  groups.get(key).push(row);\n}\n\nconst out = [];\nfor (const groupRows of groups.values()) {\n  for (let start = 0; start < groupRows.length; start += MAX_BATCH) {\n    const batch = groupRows.slice(start, start + MAX_BATCH);\n    out.push({\n      json: {\n        actual_budget_id: batch[0].actual_budget_id,\n        account: batch[0].account,\n        payload: {\n          transactions: batch.map((r) => ({\n            account: r.account,\n            date: r.date,\n            amount: Number(r.amount),\n            payee_name: r.payee_name,\n            imported_payee: r.imported_payee,\n            imported_id: r.imported_id,\n            notes: r.notes,\n            cleared: r.cleared,\n          })),\n          defaultCleared: true,\n          dryRun: false,\n          reimportDeleted: false,\n          payeeNameNormalization: 'original',\n        },\n        ack_rows_json: JSON.stringify(batch.map((r) => ({ id: r.id, target_id: r.target_id, updated_at: r.updated_at }))),\n      },\n    });\n  }\n}\nreturn out;\n"
+      },
       "id": "wf3-group-batches",
       "name": "Group Into Batches",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         480,
-        100
-      ],
-      "parameters": {
-        "language": "javaScript",
-        "jsCode": "// Group the pending rows by (actual_budget_id, account) into batches of at most 100 rows.\nconst MAX_BATCH = 100;\nconst rows = $input.all().map((item) => item.json).filter((row) => row && row.id !== undefined && row.id !== null);\nif (rows.length === 0) {\n  return [];\n}\n\nconst groups = new Map();\nfor (const row of rows) {\n  const key = JSON.stringify([row.actual_budget_id, row.account]);\n  if (!groups.has(key)) {\n    groups.set(key, []);\n  }\n  groups.get(key).push(row);\n}\n\nconst out = [];\nfor (const groupRows of groups.values()) {\n  for (let start = 0; start < groupRows.length; start += MAX_BATCH) {\n    const batch = groupRows.slice(start, start + MAX_BATCH);\n    out.push({\n      json: {\n        actual_budget_id: batch[0].actual_budget_id,\n        account: batch[0].account,\n        payload: {\n          transactions: batch.map((r) => ({\n            account: r.account,\n            date: r.date,\n            amount: Number(r.amount),\n            payee_name: r.payee_name,\n            imported_payee: r.imported_payee,\n            imported_id: r.imported_id,\n            notes: r.notes,\n            cleared: r.cleared,\n          })),\n          defaultCleared: true,\n          dryRun: false,\n          reimportDeleted: false,\n          payeeNameNormalization: 'original',\n        },\n        ack_rows_json: JSON.stringify(batch.map((r) => ({ id: r.id, target_id: r.target_id, updated_at: r.updated_at }))),\n      },\n    });\n  }\n}\nreturn out;\n",
-        "mode": "runOnceForAllItems"
-      }
+        96
+      ]
     },
     {
+      "parameters": {
+        "options": {
+          "reset": false
+        }
+      },
       "id": "wf3-loop-batches",
       "name": "Loop Over Batches",
       "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
       "position": [
         720,
-        100
-      ],
-      "parameters": {
-        "batchSize": 1,
-        "options": {
-          "reset": false
-        }
-      }
+        96
+      ]
     },
     {
-      "id": "wf3-import-actual",
-      "name": "Import to Actual Budget",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        960,
-        200
-      ],
       "parameters": {
         "method": "POST",
         "url": "=http://actual-budget-api.default.svc.cluster.local:5007/v1/budgets/{{ $json.actual_budget_id }}/accounts/{{ $json.account }}/transactions/import",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
-        "contentType": "json",
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json.payload) }}",
         "options": {
@@ -117,6 +101,14 @@
           "timeout": 120000
         }
       },
+      "id": "wf3-import-actual",
+      "name": "Import to Actual Budget",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        960,
+        208
+      ],
       "credentials": {
         "httpHeaderAuth": {
           "id": "__CRED_ACTUAL_API_ID__",
@@ -126,14 +118,6 @@
       "onError": "continueRegularOutput"
     },
     {
-      "id": "wf3-if-import-ok",
-      "name": "If Import Succeeded",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        1200,
-        200
-      ],
       "parameters": {
         "conditions": {
           "options": {
@@ -157,19 +141,18 @@
           "combinator": "and"
         },
         "options": {}
-      }
+      },
+      "id": "wf3-if-import-ok",
+      "name": "If Import Succeeded",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        208
+      ]
     },
     {
-      "id": "wf3-mark-synced",
-      "name": "Mark Synced",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
-      "position": [
-        1440,
-        100
-      ],
       "parameters": {
-        "resource": "database",
         "operation": "executeQuery",
         "query": "WITH acked AS (\n  SELECT r.id, r.target_id, r.updated_at::timestamptz AS seen_at\n  FROM jsonb_to_recordset($1::jsonb) AS r(id bigint, target_id int, updated_at text)\n),\nlocked AS (\n  SELECT t.id, a.target_id\n  FROM transaction t\n  JOIN acked a ON a.id = t.id\n  JOIN account_actual_target tgt ON tgt.id = a.target_id AND tgt.account_id = t.account_id\n  WHERE t.updated_at = a.seen_at\n  ORDER BY t.id\n  FOR SHARE OF t\n)\nINSERT INTO transaction_actual_sync (transaction_id, target_id, synced_at)\nSELECT id, target_id, now() FROM locked\nON CONFLICT (transaction_id, target_id) DO NOTHING;",
         "options": {
@@ -177,13 +160,34 @@
           "queryReplacement": "={{ [$('Loop Over Batches').item.json.ack_rows_json] }}"
         }
       },
+      "id": "wf3-mark-synced",
+      "name": "Mark Synced",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1440,
+        96
+      ],
+      "alwaysOutputData": true,
       "credentials": {
         "postgres": {
           "id": "__CRED_POSTGRES_FINANCE_ID__",
-          "name": "Postgres Finance"
+          "name": "Postgres account"
         }
+      }
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
       },
-      "alwaysOutputData": true
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        400
+      ],
+      "id": "wf3-execute-workflow-trigger",
+      "name": "When Executed by Another Workflow"
     }
   ],
   "connections": {
@@ -282,11 +286,23 @@
           }
         ]
       ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Select Pending Transactions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
   "settings": {
     "executionOrder": "v1",
-    "timezone": "__WORKFLOW_TIMEZONE__"
+    "timezone": "__WORKFLOW_TIMEZONE__",
+    "binaryMode": "separate"
   }
 }

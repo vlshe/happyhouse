@@ -71,7 +71,7 @@
       "credentials": {
         "postgres": {
           "id": "__CRED_POSTGRES_FINANCE_ID__",
-          "name": "Postgres Finance"
+          "name": "Postgres account"
         }
       }
     },
@@ -96,7 +96,7 @@
       "credentials": {
         "postgres": {
           "id": "__CRED_POSTGRES_FINANCE_ID__",
-          "name": "Postgres Finance"
+          "name": "Postgres account"
         }
       }
     },
@@ -129,7 +129,7 @@
       "credentials": {
         "httpHeaderAuth": {
           "id": "__CRED_MONOBANK_API_ID__",
-          "name": "Monobank API"
+          "name": "Monobank API Token"
         }
       }
     },
@@ -203,7 +203,7 @@
       "credentials": {
         "postgres": {
           "id": "__CRED_POSTGRES_FINANCE_ID__",
-          "name": "Postgres Finance"
+          "name": "Postgres account"
         }
       }
     },
@@ -443,6 +443,7 @@
   "active": false,
   "settings": {
     "executionOrder": "v1",
-    "timezone": "__WORKFLOW_TIMEZONE__"
+    "timezone": "__WORKFLOW_TIMEZONE__",
+    "binaryMode": "separate"
   }
 }

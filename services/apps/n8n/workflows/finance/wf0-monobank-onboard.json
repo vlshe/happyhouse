@@ -7,7 +7,10 @@
       "name": "Manual Trigger",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
-      "position": [0, 0],
+      "position": [
+        0,
+        0
+      ],
       "parameters": {}
     },
     {
@@ -15,7 +18,10 @@
       "name": "Fetch Monobank Client Info",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
-      "position": [240, 0],
+      "position": [
+        240,
+        0
+      ],
       "parameters": {
         "method": "GET",
         "url": "https://api.monobank.ua/personal/client-info",
@@ -23,12 +29,18 @@
         "genericAuthType": "httpHeaderAuth",
         "options": {
           "response": {
-            "response": { "fullResponse": true, "responseFormat": "json" }
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
           }
         }
       },
       "credentials": {
-        "httpHeaderAuth": { "id": "__CRED_MONOBANK_API_ID__", "name": "Monobank API" }
+        "httpHeaderAuth": {
+          "id": "__CRED_MONOBANK_API_ID__",
+          "name": "Monobank API Token"
+        }
       }
     },
     {
@@ -36,7 +48,10 @@
       "name": "Normalize Monobank Accounts",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [480, 0],
+      "position": [
+        480,
+        0
+      ],
       "parameters": {
         "language": "javaScript",
         "mode": "runOnceForEachItem",
@@ -48,7 +63,10 @@
       "name": "Upsert Monobank Accounts",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
-      "position": [720, 0],
+      "position": [
+        720,
+        0
+      ],
       "parameters": {
         "resource": "database",
         "operation": "executeQuery",
@@ -59,21 +77,51 @@
         }
       },
       "credentials": {
-        "postgres": { "id": "__CRED_POSTGRES_FINANCE_ID__", "name": "Postgres Finance" }
+        "postgres": {
+          "id": "__CRED_POSTGRES_FINANCE_ID__",
+          "name": "Postgres account"
+        }
       }
     }
   ],
   "connections": {
     "Manual Trigger": {
-      "main": [[{ "node": "Fetch Monobank Client Info", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Fetch Monobank Client Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Fetch Monobank Client Info": {
-      "main": [[{ "node": "Normalize Monobank Accounts", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Normalize Monobank Accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Normalize Monobank Accounts": {
-      "main": [[{ "node": "Upsert Monobank Accounts", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Upsert Monobank Accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
-  "settings": { "executionOrder": "v1", "timezone": "__WORKFLOW_TIMEZONE__" }
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "__WORKFLOW_TIMEZONE__"
+  }
 }
