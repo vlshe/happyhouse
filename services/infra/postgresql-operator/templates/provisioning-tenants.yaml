@@ -63,6 +63,9 @@ metadata:
   annotations:
     crossplane.io/external-name: {{ $db }}
 spec:
+  {{- with $tenant.databaseDeletionPolicy }}
+  deletionPolicy: {{ . | quote }}
+  {{- end }}
   forProvider:
     owner: {{ $tenant.role }}
     encoding: UTF8

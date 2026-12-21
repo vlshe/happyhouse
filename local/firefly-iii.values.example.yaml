@@ -1,0 +1,4 @@
+global:
+  domain: example.com
+ingress:
+  enabled: false

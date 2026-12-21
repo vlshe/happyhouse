@@ -47,6 +47,26 @@ Tracked workflow files hold `__KEY__` tokens for credential IDs and Google Drive
 
 Add the tenant `finance` to [`services/infra/postgresql-operator/values.yaml`](../../services/infra/postgresql-operator/values.yaml). Apply the schema with [`scripts/migrate-finance-db.sh`](../../scripts/migrate-finance-db.sh). The script runs a one-shot `dbmate` Job. The nightly `postgresql` backup includes the `finance` database.
 
+### 7. Planned Firefly III delivery
+
+The approved design adds one-way delivery from the finance ledger to Firefly III. This delivery is not yet live.
+
+- Flag bank corrections for manual review. Do not update existing Firefly III transactions automatically.
+- Deliver transactions regardless of `pending` status. Monobank API keeps `hold: true` permanently on some historical transactions.
+- Deliver the full ledger history for mapped accounts.
+- Deliver transfer sides as separate transactions.
+- Require the owner to activate the workflow manually.
+- Do not synchronize deletions.
+- Preserve delivery state during rollback.
+- Keep one shared delivery table, `transaction_actual_sync`, for Actual Budget and Firefly III.
+  - Its `status` column holds `reserved`, `dispatched`, `synced`, or `review`.
+  - A `reserved` row means no destination request started, so the workflow can release it.
+  - A `dispatched` row means a request may be in flight, so the workflow never releases it automatically.
+  - A `synced` row stores the confirmed remote transaction identifiers.
+  - A `review` row stores a failure reason for manual handling.
+
+Firefly III deletes a split when an update omits its journal ID. A concurrent split edit can therefore lose data between a check and an update. An isolated test found that Firefly III 6.7.21 accepts an update with an invalid `If-Match` header. For this reason, the workflow flags bank corrections for manual review instead of updating transactions. See the [Firefly III API guidance](https://docs.firefly-iii.org/references/firefly-iii/api/specials/).
+
 ## Consequences
 
 - A new bank needs a new parser route and a new intake workflow. The database and `WF-3` do not change.

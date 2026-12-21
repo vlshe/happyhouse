@@ -18,7 +18,7 @@ Known limitations of the current home-lab setup and planned improvements. See th
 |---|---|---|
 | Single control-plane node | No control-plane HA due to the 16 GB Proxmox RAM cap | [`.specify/memory/constitution.md`](../.specify/memory/constitution.md) |
 | Untested clean-host bootstrap and DB restore | Deploy scripts are dry-run verified against the existing cluster; full bare-Proxmox bootstrap, K3s upgrades, Secret Zero rotation, and PostgreSQL restore lack test runbooks | [`scripts/README.md`](../scripts/README.md), [`backup-cronjob.yaml`](../services/infra/postgresql/templates/backup-cronjob.yaml) |
-| Live cluster drift items | On the 2026-12-07 inventory: `infra-redis-pvc` was still bound to static NFS (`infra-redis-pv`) instead of `local-path`; `monitoring` workloads were scaled to 0; `actual-budget` lacked its `InfisicalSecret` after operator reinstall and `actual-budget-api` needed `ACTUAL_SERVER_PASSWORD` in Infisical; `default/media-pvc` and `default/test-nfs-pvc` were unused | [`nfs-infra-redis-volume.yaml`](../services/infra/nfs-storage/templates/nfs-infra-redis-volume.yaml), [`nfs-media-volume.yaml`](../services/infra/nfs-storage/templates/nfs-media-volume.yaml) |
+| Live cluster drift items | On the 2026-12-07 inventory: `monitoring` workloads were scaled to 0; `actual-budget` lacked its `InfisicalSecret` after operator reinstall and `actual-budget-api` needed `ACTUAL_SERVER_PASSWORD` in Infisical; `default/media-pvc` and `default/test-nfs-pvc` were unused | [`nfs-media-volume.yaml`](../services/infra/nfs-storage/templates/nfs-media-volume.yaml) |
 | Edge proxy outside IaC | The Traefik LXC (`10.0.2.10`), router DNS, and gateway rules are managed outside Terraform | [Networking and storage](networking-and-storage.md) |
 | Partial address SSOT | Several chart values and inventory files hardcode `10.0.x.x` IPs instead of templating from `global_vars.yml`; legacy `metallb.universe.tf` annotations remain on two Services | [Configuration](configuration.md#hardcoded-addresses-outside-global_varsyml) |
 
@@ -33,5 +33,5 @@ Known limitations of the current home-lab setup and planned improvements. See th
 ## Planned work
 
 - Proxmox hardening: dedicated VM storage pool, Terraform-managed IAM role/token, trusted Proxmox API TLS certificate, tighter API firewall rules, and Proxmox VM backup jobs.
-- Workload hardening: digest/version pinning, probes, resource limits, Grafana Secret Zero/Infisical integration, and removal of unused PVCs in `default`.
+- Workload hardening: digest/version pinning, probes, resource limits, Grafana Secret Zero/Infisical integration, removal of unused PVCs in `default`, and migration of `infra/infra-redis-pvc` from static NFS (`infra-redis-pv`) to `local-path` during a maintenance window.
 - Deferred services: NATS JetStream, `monofetch` configuration and deployment, and a least-privilege maintenance pod.

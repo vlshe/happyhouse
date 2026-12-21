@@ -34,6 +34,13 @@ HELM_INFISICAL=1 helm_release actual-budget default services/apps/actual-budget
 echo "== Step 3: n8n =="
 ensure_namespace n8n
 HELM_INFISICAL=1 helm_release postgresql-operator infra services/infra/postgresql-operator
+if [ "${FIREFLY_ENABLED:-0}" = "1" ]; then
+  if ! is_dry_run; then
+    kube wait --for=condition=Ready role.postgresql.sql.crossplane.io/firefly-iii --timeout=5m
+    kube wait --for=condition=Ready database.postgresql.sql.crossplane.io/firefly-iii --timeout=5m
+  fi
+  HELM_INFISICAL=1 helm_release firefly-iii default services/apps/firefly-iii
+fi
 HELM_INFISICAL=1 helm_release n8n n8n services/apps/n8n
 helm_release monobank-parser n8n services/apps/monobank-parser
 helm_release kredobank-parser n8n services/apps/kredobank-parser

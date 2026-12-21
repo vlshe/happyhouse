@@ -62,9 +62,9 @@ http:
 
 Workloads split storage by IOPS and locking requirements (see [ADR 0003](adr/0003-media-stack-chart-and-storage.md)):
 
-- **`local-path` (node SSD, `WaitForFirstConsumer`):** PostgreSQL primary data (`data-postgresql-0`, 20Gi), Redis (`infra-redis-pvc`, 5Gi — see [Roadmap](roadmap.md) for live NFS migration note), Prometheus (10Gi), Alertmanager (1Gi), Grafana (2Gi), Actual Budget (`actual-budget-server-data`, 2Gi), and SQLite config dirs for five `jellyarr` apps (`*-config-local-pvc`).
+- **`local-path` (node SSD, `WaitForFirstConsumer`):** PostgreSQL primary data (`data-postgresql-0`, 20Gi), Prometheus (10Gi), Alertmanager (1Gi), Grafana (2Gi), Actual Budget (`actual-budget-server-data`, 2Gi), and SQLite config dirs for five `jellyarr` apps (`*-config-local-pvc`).
 - **`nfs-appdata-csi` (dynamic NFSv4.1 on `10.0.2.99:/appdata`, `Delete` policy):** PostgreSQL backups (`postgresql-backups-pvc`, 10Gi), `n8n` binary data and community packages (`n8n-data`, 5Gi), and media app non-SQLite config/cover/backup subdirs (`*-config-pvc`).
-- **Static NFS PVs (`Retain` policy):** `media-pv-media-stack` (`10.0.2.99:/media`) and `downloads-pv-media-stack` (`10.0.2.99:/Tank`, mounted with `subPath: downloads`) in `media`. (`default/media-pvc` and `default/test-nfs-pvc` in `init-meta` are currently unused.)
+- **Static NFS PVs (`Retain` policy):** Redis (`infra/infra-redis-pvc` -> `infra-redis-pv` on `10.0.2.99:/appdata`, `subDir: infra-redis`, 5Gi — planned `local-path` migration in [Roadmap](roadmap.md)), `media-pv-media-stack` (`10.0.2.99:/media`), and `downloads-pv-media-stack` (`10.0.2.99:/Tank`, mounted with `subPath: downloads`) in `media`. (`default/media-pvc` and `default/test-nfs-pvc` in `init-meta` are currently unused.)
 
 ```mermaid
 flowchart LR

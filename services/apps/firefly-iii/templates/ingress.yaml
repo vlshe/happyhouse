@@ -1,0 +1,18 @@
+{{- if and .Values.ingress.enabled .Values.ingress.subdomain }}
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: {{ include "firefly.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`{{ .Values.ingress.subdomain }}.{{ .Values.global.domain }}`) && !PathPrefix(`/api/v1/cron`)
+      kind: Rule
+      middlewares:
+        - name: {{ include "firefly.fullname" . }}-private
+      services:
+        - name: {{ include "firefly.fullname" . }}
+          port: {{ .Values.service.port }}
+{{- end }}

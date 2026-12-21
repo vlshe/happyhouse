@@ -44,9 +44,36 @@ kubectl get cronjob,jobs -n infra
 ./scripts/verify-infisical-sync.sh
 ```
 
+### Firefly III deployment and backups
+
+The chart is available but is not yet deployed. It uses the `firefly_iii` PostgreSQL database. The application runs in namespace `default`.
+
+1. Create `FIREFLY_III_DB_PASSWORD` and `APP_KEY` in the Infisical path `/firefly-iii`. Use exactly 32 characters for `APP_KEY`.
+2. Set the Infisical project ID in the shared local override. Set the Firefly domain override as needed.
+3. Keep `ingress.enabled` set to `false`. This is the chart default.
+4. Run `FIREFLY_ENABLED=1 ./scripts/deploy-apps.sh` with owner approval. The script waits for the Firefly PostgreSQL role and database before it installs the chart.
+5. Check the Firefly III deployment and CronJob in namespace `default`. The chart schedules the CronJob at 03:00.
+6. Use a port-forward to the Firefly III service on port `8080`. Register the first owner before you enable ingress.
+7. Test registration and sign-in in the owner's browser. The chart sets `COOKIE_SECURE` to `true` and sets `APP_URL` to the configured HTTPS host. Browser behavior through the port-forward is not verified. If registration or sign-in fails, keep ingress disabled and resolve access before proceeding.
+8. Set `ingress.enabled` to `true` in the Firefly release override after the first owner registers. Run `FIREFLY_ENABLED=1 ./scripts/deploy-apps.sh` with owner approval. Test sign-in in the owner's browser through the configured HTTPS host.
+
+The chart defaults to `firefly.example.com`. When enabled, the ingress restricts source ranges. A network policy permits traffic from the Traefik namespace and the n8n main pod. Policy enforcement and port-forward access have not been verified in the cluster. Register the owner before enabling workflows that can reach Firefly III.
+
+The Firefly tenant is configured in `postgresql-operator` even when `FIREFLY_ENABLED` is not set. The application release requires the opt-in flag. The init container checks migration commands. Some upstream upgrade commands do not propagate failures, so a ready pod does not prove that every upgrade succeeded. Back up and verify the database before an upgrade.
+
+The uploads claim uses `nfs-appdata-csi` with a default size of 2Gi. Test an attachment upload before use. NFS write access has not been verified. The Helm keep annotation retains the claim on release removal; it is not a backup.
+
+The PostgreSQL backup job dumps each non-template database except `postgres`. After provisioning, this includes `firefly_iii`. The database backup does not include the `firefly-iii-uploads` claim. Arrange a separate backup of the uploads claim. Preserve the Infisical `APP_KEY` for recovery. The database uses `deletionPolicy: Orphan`. Removing its tenant retains the database and can prevent removal of its owner role.
+
 ### Personal finance workflows
 
-Five n8n workflows load bank data into the `finance` database and sync it to Actual Budget. See [ADR 0005](adr/0005-personal-finance-ingestion.md).
+After the finance migration, Firefly III corrections appear in `v_firefly_manual_review`. Review and correct them in Firefly III. Delivery state stays in `transaction_actual_sync` with status `reserved`, `dispatched`, `synced`, or `review`. A dispatched request with an unknown outcome stays dispatched; do not retry it automatically. The owner resolves a review row with `delivery_review_resolve`. The `retry` action removes a review row that has no remote transaction. The `synced` action records the remote group and journal IDs.
+
+The Firefly workflow uses `firefly-iii` as its destination instance ID. Map each source account to its Firefly asset account with that instance ID. The workflow uses the internal Firefly service and its own n8n header-auth credential.
+
+The workflow runs every 15 minutes. It creates new Firefly transactions. It searches every Firefly result page before it creates a transaction. It does not update existing transactions. An uncertain request remains quarantined for operator review.
+
+Six n8n workflows load bank data into the `finance` database and sync it to Actual Budget or Firefly III. See [ADR 0005](adr/0005-personal-finance-ingestion.md).
 
 | Workflow | Trigger | Task |
 |---|---|---|
@@ -55,6 +82,7 @@ Five n8n workflows load bank data into the `finance` database and sync it to Act
 | `WF-2` | Every 15 minutes | Parses Kredobank statement files from Google Drive and loads them |
 | `WF-3` | Every 15 minutes | Sends pending transactions to Actual Budget |
 | `WF-4` | Every 15 minutes | Parses Monobank statement files (`pdf`, `xls`, `xlsx`, `csv`) from Google Drive and loads them |
+| `WF-5` | Every 15 minutes | Creates new Firefly III transactions and flags later corrections for manual review |
 
 #### Set up
 
@@ -66,7 +94,7 @@ Five n8n workflows load bank data into the `finance` database and sync it to Act
    ```
 
    Use `--dry-run` to print the manifests. A second run changes nothing.
-3. Create the four n8n credentials. See [Secrets](secrets.md#n8n-finance-credentials).
+3. Create the five n8n credentials. See [Secrets](secrets.md#n8n-finance-credentials).
 4. Create the Google Drive folders for the inbox, `processed`, `unsupported`, and `failed` files.
 5. Copy the example file and set the credential IDs and folder IDs:
 
@@ -81,11 +109,12 @@ Five n8n workflows load bank data into the `finance` database and sync it to Act
    ./scripts/n8n-workflows.sh import
    ```
 
-   Imported workflows are inactive. Activate `WF-1`, `WF-2`, `WF-3`, and `WF-4` in the n8n UI after the tests below.
+    Imported workflows are inactive. Activate `WF-1`, `WF-2`, `WF-3`, `WF-4`, and `WF-5` in the n8n UI after the tests below.
 7. Apply the [reference bank seed](../db/finance/seeds/001_reference.sql) with a trusted database client. The migration script does not apply seeds. Run `WF-0` manually. It creates one account for each Monobank account.
 8. Create each Kredobank account in `account`. Set `bank_id` to the `bank.id` where `bank.code = 'kredobank'`. Set `iban`, `name`, and `currency`. See the [account schema](../db/finance/migrations/202612130001_initial_schema.sql). `WF-2` matches the bank, IBAN, and currency.
 9. Add one or more `account_actual_target` rows for each account. Set `account_id`, `actual_budget_id`, and `actual_account_id`. `WF-3` skips accounts without target rows.
-10. Replace the legacy `statement-parser` release. Run `./scripts/deploy-apps.sh` to deploy `monobank-parser` and `kredobank-parser` and wait for their rollouts. Switch the active `WF-2` and `WF-4` workflows to the new parser routes. Verify both routes. Then uninstall the legacy release:
+10. Add one or more Firefly target rows for each account. Set `account_id`, `provider` to `firefly`, `instance_id` to `firefly-iii`, and `remote_account_id` to the Firefly asset account ID. `WF-5` skips accounts without target rows.
+11. Replace the legacy `statement-parser` release. Run `./scripts/deploy-apps.sh` to deploy `monobank-parser` and `kredobank-parser` and wait for their rollouts. Switch the active `WF-2` and `WF-4` workflows to the new parser routes. Verify both routes. Then uninstall the legacy release:
 
     ```bash
     REMOVE_STATEMENT_PARSER=1 ./scripts/deploy-apps.sh
@@ -100,10 +129,46 @@ Five n8n workflows load bank data into the `finance` database and sync it to Act
 
 A file that `WF-2` or `WF-4` already loaded adds no rows. The SHA-256 of the file content is unique for each account.
 
+#### Cluster Firefly backfill
+
+Use a one-shot Job in namespace `n8n` to run `scripts/firefly-backfill.py` inside the cluster. The Job reads `finance-db-secret` and `firefly-backfill-secret`.
+
+1. Create the Firefly token secret on the cluster:
+
+   ```bash
+   kubectl -n n8n create secret generic firefly-backfill-secret \
+     --from-literal=token="$FIREFLY_TOKEN"
+   ```
+
+2. Ensure the Firefly NetworkPolicy includes the backfill pod rule. Apply it with owner approval:
+
+   ```bash
+   FIREFLY_ENABLED=1 ./scripts/deploy-apps.sh
+   ```
+
+3. Print the Job manifests:
+
+   ```bash
+   ./scripts/run-firefly-backfill.sh --workers 4 --skip-search --dry-run
+   ```
+
+4. Run the Job with owner approval:
+
+   ```bash
+   ./scripts/run-firefly-backfill.sh --workers 4 --skip-search --wait
+   ```
+
+   Omit `--wait` to return immediately. Check logs with:
+
+   ```bash
+   kubectl -n n8n logs -f job/firefly-backfill
+   ```
+
 #### Known limitations
 
 - `WF-1` reads at most 31 days back. A Monobank hold that Monobank cancels after more than 31 days stays `pending` in Postgres. Review these rows by hand.
 - n8n `3.5.5` limits the native retry wait to 5 seconds. The `waitBetweenTries` value of `61000` in `WF-1` does not apply. After Monobank returns HTTP `429`, wait 60 seconds and run `WF-1` again.
+- `WF-5` does not update existing Firefly III transactions. It flags bank corrections in `v_firefly_manual_review`. A dispatched request with an unknown outcome stays in `transaction_actual_sync` with status `dispatched`.
 
 ### Destroy the cluster
 
@@ -120,7 +185,7 @@ CONFIRM_DESTROY=yes ./scripts/destroy-cluster.sh
 | Proxmox `HTTP 595`, `bridge 'k3snet' does not exist`, `QEMU exited with code 1`, or `HTTP 403` on guest agent | Proxmox SSH/API behavior, async SDN apply, VNet vs zone naming, or missing `VM.GuestAgent.*` privileges | See the seven root causes and fixes in [ADR 0001](adr/0001-proxmox-sdn-and-vm-provisioning.md) |
 | External DNS lookups from pods fail or append `home.arpa` | Host `resolv.conf` search domain inherited by CoreDNS | Ensure `prereq` wrote `/etc/rancher/k3s/resolv.conf` (`ndots:1`) and `inventory.yml` passes `--resolv-conf` |
 | SQLite lock errors or empty `/downloads` in `jellyarr` | SQLite over NFSv4 locking or missing `subPath: downloads` / UID `1000:3002` ownership on `/export/appdata` | Keep SQLite on `local-path` claims and `chown -R 1000:3002` on the NAS; see [ADR 0003](adr/0003-media-stack-chart-and-storage.md) |
-| `helm upgrade init-meta` fails on `PersistentVolumeClaim "infra-redis-pvc" is invalid: spec: Forbidden` | Live cluster bound `infra-redis-pvc` to static NFS PV `infra-redis-pv`, whereas repo template uses `local-path` | Migrate `infra-redis-pvc` to `local-path` (delete/recreate PVC during maintenance) before upgrading `init-meta` |
+| `helm upgrade init-meta` fails on `PersistentVolumeClaim "infra-redis-pvc" is invalid: spec: Forbidden` | Live PVC `storageClassName` or `volumeName` differs from the chart template | Keep `nfs-infra-redis-volume.yaml` aligned with `infra-redis-pv`, or scale Redis to 0 and recreate `infra-redis-pvc` during a maintenance window when migrating to `local-path` |
 | Helm fails with `Set a real infisical.projectId in local/infisical.yaml` | `local/infisical.yaml` is missing or still contains `00000000-0000-0000-0000-000000000000` | Set your real Infisical project UUID in `local/infisical.yaml` |
 | `deploy-sec0.sh` fails with `required variable ... is empty or unset` | Missing variable in `<repo-root>/.env` (such as `INFISICAL_SITE_URL`) | Compare `.env` against [`.env.example`](../.env.example) |
 | Edge proxy returns `502` or `404` for `<app>.example.com` | Cluster Traefik VIP `10.0.3.22` unreachable (`502`), or `Host` rule mismatch between `local/*.values.yaml` and request (`404`) | Test `curl -H "Host: <app>.<domain>" http://10.0.3.22/` directly from LAN and inspect `IngressRoute` rules |

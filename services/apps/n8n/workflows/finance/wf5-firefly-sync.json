@@ -1,0 +1,703 @@
+{
+  "id": "finance-wf5-firefly-sync",
+  "name": "WF-5: Postgres -> Firefly III Sync",
+  "nodes": [
+    {
+      "id": "wf5-schedule",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [0, 0],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wf5-manual",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 200],
+      "parameters": {}
+    },
+    {
+      "id": "wf5-release-stale",
+      "name": "Release Stale Reservations",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [240, 100],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "WITH stale AS (\n  SELECT transaction_id, target_id, token FROM transaction_actual_sync\n  WHERE status = 'reserved' AND provider = 'firefly' AND updated_at < clock_timestamp() - interval '30 minutes'\n  FOR UPDATE\n), released AS (\n  SELECT delivery_release(s.transaction_id, s.target_id, s.token) AS ok FROM stale s\n)\nSELECT count(*)::int AS released FROM released;",
+        "options": {
+          "queryBatching": "single"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED_POSTGRES_FINANCE_ID__",
+          "name": "Postgres Finance"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "wf5-select-pending",
+      "name": "Select Pending Firefly Transactions",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [480, 100],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "SELECT transaction_id, target_id FROM v_delivery_pending v WHERE provider = 'firefly' AND instance_id = 'firefly-iii' ORDER BY transaction_id, target_id LIMIT 1000;",
+        "options": {
+          "queryBatching": "independently"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED_POSTGRES_FINANCE_ID__",
+          "name": "Postgres Finance"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "wf5-acquire",
+      "name": "Acquire Delivery Reservation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [720, 100],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "WITH input AS (\n  SELECT * FROM jsonb_to_record($1::jsonb) AS x(transaction_id bigint, target_id int)\n), acquired AS (\n  SELECT i.transaction_id, i.target_id, delivery_acquire(i.transaction_id, i.target_id) AS token FROM input i\n)\nSELECT a.transaction_id, a.target_id, a.token FROM acquired a WHERE a.token IS NOT NULL;",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ [$json] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED_POSTGRES_FINANCE_ID__",
+          "name": "Postgres Finance"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "wf5-read-reservation",
+      "name": "Read Reserved Delivery",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [960, 100],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "WITH input AS (\n  SELECT * FROM jsonb_to_record($1::jsonb) AS x(transaction_id bigint, target_id int, token uuid)\n)\nSELECT s.transaction_id, s.target_id, s.token, s.stable_key, s.provider, s.instance_id, s.remote_account_id,\n  s.transaction_revision, s.account_revision, s.target_revision, t.uid AS source_uid,\n  t.transaction_date::text AS transaction_date, t.amount_minor, t.description, t.payee, t.notes, t.pending,\n  acc.currency\nFROM input i\nJOIN transaction_actual_sync s ON s.transaction_id = i.transaction_id AND s.target_id = i.target_id AND s.token = i.token\nJOIN transaction t ON t.id = s.transaction_id\nJOIN account acc ON acc.id = t.account_id\nWHERE s.status = 'reserved';",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ [$json] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED_POSTGRES_FINANCE_ID__",
+          "name": "Postgres Finance"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "wf5-prepare",
+      "name": "Prepare Firefly Transaction",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 100],
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "const CURRENCY_EXPONENTS = { USD: 2, EUR: 2, UAH: 2, GBP: 2, CHF: 2, PLN: 2, CZK: 2, SEK: 2, NOK: 2, DKK: 2, CAD: 2, AUD: 2, NZD: 2, SGD: 2, HKD: 2, CNY: 2, RON: 2, BGN: 2, TRY: 2, ZAR: 2, BRL: 2, MXN: 2, INR: 2, KRW: 0, JPY: 0, VND: 0, CLP: 0, ISK: 0, BHD: 3, IQD: 3, JOD: 3, KWD: 3, LYD: 3, OMR: 3, TND: 3 };\n\nconst out = [];\nfor (const item of $input.all()) {\n  const row = item.json;\n  if (!row.token) {\n    continue;\n  }\n  const currency = String(row.currency || '').toUpperCase();\n  const exponent = CURRENCY_EXPONENTS[currency];\n  if (exponent === undefined) {\n    out.push({ json: { ...row, outcome: 'failed', reason: 'unsupported_currency' }, pairedItem: { item: out.length } });\n    continue;\n  }\n  let amountMinor;\n  try {\n    amountMinor = BigInt(String(row.amount_minor));\n  } catch {\n    out.push({ json: { ...row, outcome: 'failed', reason: 'invalid_amount' }, pairedItem: { item: out.length } });\n    continue;\n  }\n  if (amountMinor === 0n) {\n    out.push({ json: { ...row, outcome: 'failed', reason: 'zero_amount' }, pairedItem: { item: out.length } });\n    continue;\n  }\n  const negative = amountMinor < 0n;\n  const absolute = negative ? -amountMinor : amountMinor;\n  const base = 10n ** BigInt(exponent);\n  const whole = absolute / base;\n  const fraction = absolute % base;\n  const fractionText = exponent === 0 ? '' : `.${fraction.toString().padStart(exponent, '0')}`;\n  const amount = `${whole.toString()}${fractionText}`;\n  const counterparty = row.payee || row.description || '';\n  const description = row.description || counterparty;\n  if (!description) {\n    out.push({ json: { ...row, outcome: 'failed', reason: 'missing_description' }, pairedItem: { item: out.length } });\n    continue;\n  }\n  const split = {\n    type: negative ? 'withdrawal' : 'deposit',\n    date: row.transaction_date,\n    amount,\n    description,\n    currency_code: currency,\n    external_id: row.stable_key,\n  };\n  if (negative) {\n    split.source_id = String(row.remote_account_id);\n    split.destination_name = counterparty;\n  } else {\n    split.source_name = counterparty;\n    split.destination_id = String(row.remote_account_id);\n  }\n  out.push({\n    json: {\n      ...row,\n      transaction_id: String(row.transaction_id),\n      target_id: String(row.target_id),\n      amount_minor: String(row.amount_minor),\n      currency,\n      outcome: 'ready',\n      payload: { transactions: [split], apply_rules: true, fire_webhooks: false },\n    },\n    pairedItem: { item: out.length },\n  });\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "wf5-if-prepared",
+      "name": "If Preparation Failed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1200, 100],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "wf5-if-prepared-condition",
+              "leftValue": "={{ $json.outcome === 'failed' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf5-record-review",
+      "name": "Record Delivery Review",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [1440, 0],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "SELECT delivery_review_record($1::bigint, $2::int, $3::uuid, $4::text) AS reviewed;",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ [$json.transaction_id, $json.target_id, $json.token, $json.reason] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED_POSTGRES_FINANCE_ID__",
+          "name": "Postgres Finance"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "wf5-search",
+      "name": "Search Firefly Transaction",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [1440, 220],
+      "parameters": {
+        "method": "GET",
+        "url": "http://firefly-iii.default.svc.cluster.local:8080/api/v1/search/transactions",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "=external_id_is:\"{{ $json.stable_key }}\""
+            },
+            {
+              "name": "page",
+              "value": "1"
+            },
+            {
+              "name": "limit",
+              "value": "2"
+            }
+          ]
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_FIREFLY_API_ID__",
+          "name": "Firefly III API"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "wf5-normalize-search",
+      "name": "Normalize Search Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1680, 220],
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "const out = [];\nfor (let index = 0; index < $input.all().length; index++) {\n  const response = $input.all()[index].json;\n  const source = $('Prepare Firefly Transaction').itemMatching(index).json;\n  const status = Number(response.statusCode);\n  const body = response.body && typeof response.body === 'object' ? response.body : null;\n  const data = body && Array.isArray(body.data) ? body.data : null;\n  const total = body && body.meta && body.meta.pagination ? Number(body.meta.pagination.total) : NaN;\n  if (!(status >= 200 && status < 300) || data === null || !Number.isInteger(total) || total < 0) {\n    out.push({ json: { ...source, outcome: 'retry', reason: 'search_failed' }, pairedItem: { item: out.length } });\n    continue;\n  }\n  const matches = data.map((entry) => {\n    const attributes = entry.attributes || {};\n    const transactions = Array.isArray(attributes.transactions) ? attributes.transactions : [];\n    return {\n      group_id: String(entry.id),\n      journal_id: transactions[0] && transactions[0].transaction_journal_id ? String(transactions[0].transaction_journal_id) : null,\n    };\n  });\n  const outcome = total === 0 ? 'create' : (total === 1 ? 'existing' : 'ambiguous');\n  out.push({ json: { ...source, outcome, matches, search_total: total }, pairedItem: { item: out.length } });\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "wf5-if-search-retry",
+      "name": "If Search Retry",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1920, 220],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "wf5-if-search-retry-condition",
+              "leftValue": "={{ $json.outcome === 'retry' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf5-release-reservation",
+      "name": "Release Reservation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [2160, 120],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "SELECT delivery_release($1::bigint, $2::int, $3::uuid) AS released;",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ [$json.transaction_id, $json.target_id, $json.token] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED_POSTGRES_FINANCE_ID__",
+          "name": "Postgres Finance"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "wf5-if-ambiguous",
+      "name": "If Search Ambiguous",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [2160, 320],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "wf5-if-ambiguous-condition",
+              "leftValue": "={{ $json.outcome === 'ambiguous' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf5-ambiguous-review",
+      "name": "Prepare Ambiguous Review",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2400, 320],
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "const out = [];\nfor (const item of $input.all()) {\n  out.push({ json: { ...item.json, reason: 'ambiguous_match' }, pairedItem: { item: out.length } });\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "wf5-dispatch",
+      "name": "Dispatch Delivery",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [2640, 220],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "SELECT $1::jsonb AS source, delivery_dispatch($2::bigint, $3::int, $4::uuid, $5::bigint, $6::bigint, $7::bigint, 'n8n-wf5-firefly') AS dispatched;",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ [$json, $json.transaction_id, $json.target_id, $json.token, $json.transaction_revision, $json.account_revision, $json.target_revision] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED_POSTGRES_FINANCE_ID__",
+          "name": "Postgres Finance"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "wf5-expand-dispatch",
+      "name": "Expand Dispatch Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2880, 220],
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "const out = [];\nfor (let index = 0; index < $input.all().length; index++) {\n  const row = $input.all()[index].json;\n  const source = row.source && typeof row.source === 'object' ? row.source : $('If Search Ambiguous').itemMatching(index).json;\n  if (!row.dispatched) {\n    out.push({ json: { ...source, outcome: 'release', reason: 'dispatch_rejected' }, pairedItem: { item: out.length } });\n    continue;\n  }\n  out.push({ json: { ...source, outcome: source.outcome }, pairedItem: { item: out.length } });\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "wf5-if-dispatched",
+      "name": "If Delivery Dispatched",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [3120, 220],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "wf5-if-dispatched-condition",
+              "leftValue": "={{ $json.outcome !== 'release' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf5-if-needs-create",
+      "name": "If Transaction Must Be Created",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [3360, 320],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "wf5-if-needs-create-condition",
+              "leftValue": "={{ $json.outcome === 'create' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf5-create",
+      "name": "Create Firefly Transaction",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [3600, 420],
+      "parameters": {
+        "method": "POST",
+        "url": "http://firefly-iii.default.svc.cluster.local:8080/api/v1/transactions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_FIREFLY_API_ID__",
+          "name": "Firefly III API"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "wf5-validate-create",
+      "name": "Validate Firefly Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3840, 420],
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "const out = [];\nfor (let index = 0; index < $input.all().length; index++) {\n  const response = $input.all()[index].json;\n  const source = $('If Transaction Must Be Created').itemMatching(index).json;\n  const status = Number(response.statusCode);\n  const body = response.body && typeof response.body === 'object' ? response.body : null;\n  const data = body && body.data ? body.data : null;\n  const attributes = data && data.attributes ? data.attributes : {};\n  const transactions = Array.isArray(attributes.transactions) ? attributes.transactions : [];\n  const groupId = data && data.id ? String(data.id) : null;\n  const journalId = transactions[0] && transactions[0].transaction_journal_id ? String(transactions[0].transaction_journal_id) : null;\n  if (!(status >= 200 && status < 300) || !groupId || !journalId) {\n    out.push({ json: { ...source, outcome: 'failed', reason: status >= 400 && status < 500 ? 'create_rejected' : 'create_failed' }, pairedItem: { item: out.length } });\n    continue;\n  }\n  out.push({ json: { ...source, outcome: 'acknowledge', group_id: groupId, journal_id: journalId }, pairedItem: { item: out.length } });\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "wf5-prepare-adopt",
+      "name": "Prepare Existing Match",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3600, 220],
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "const out = [];\nfor (const item of $input.all()) {\n  const row = item.json;\n  const match = Array.isArray(row.matches) ? row.matches[0] : null;\n  if (!match || !match.journal_id) {\n    out.push({ json: { ...row, outcome: 'failed', reason: 'invalid_match' }, pairedItem: { item: out.length } });\n    continue;\n  }\n  out.push({ json: { ...row, outcome: 'acknowledge', group_id: match.group_id, journal_id: match.journal_id }, pairedItem: { item: out.length } });\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "wf5-if-acknowledge",
+      "name": "If Delivery Can Be Acknowledged",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [4080, 300],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "wf5-if-acknowledge-condition",
+              "leftValue": "={{ $json.outcome === 'acknowledge' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf5-ack",
+      "name": "Acknowledge Delivery",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [4320, 220],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "SELECT delivery_ack($1::bigint, $2::int, $3::uuid, $4::text, $5::text) AS acknowledged;",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ [$json.transaction_id, $json.target_id, $json.token, $json.group_id, $json.journal_id] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "__CRED_POSTGRES_FINANCE_ID__",
+          "name": "Postgres Finance"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "wf5-execute-workflow-trigger",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [0, 400],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "wf5-check-next-batch",
+      "name": "Check Next Batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [4560, 220],
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "const BATCH_LIMIT = 1000;\nconst MAX_BATCHES = 10;\nlet batchIndex = 1;\ntry {\n  const triggerItems = $('When Executed by Another Workflow').all();\n  if (triggerItems.length > 0 && Number.isInteger(Number(triggerItems[0].json.batch_index))) {\n    batchIndex = Number(triggerItems[0].json.batch_index);\n  }\n} catch {}\nconst selectedCount = $('Select Pending Firefly Transactions').all().length;\nconst ackedCount = $input.all().filter((item) => item.json && item.json.acknowledged !== undefined).length;\nif (selectedCount >= BATCH_LIMIT && ackedCount > 0 && batchIndex < MAX_BATCHES) {\n  return [{ json: { batch_index: batchIndex + 1 } }];\n}\nreturn [];\n"
+      }
+    },
+    {
+      "id": "wf5-continue-next-batch",
+      "name": "Continue Next Batch",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [4800, 220],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "finance-wf5-firefly-sync",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [[{ "node": "Release Stale Reservations", "type": "main", "index": 0 }]]
+    },
+    "Manual Trigger": {
+      "main": [[{ "node": "Release Stale Reservations", "type": "main", "index": 0 }]]
+    },
+    "When Executed by Another Workflow": {
+      "main": [[{ "node": "Release Stale Reservations", "type": "main", "index": 0 }]]
+    },
+    "Release Stale Reservations": {
+      "main": [[{ "node": "Select Pending Firefly Transactions", "type": "main", "index": 0 }]]
+    },
+    "Select Pending Firefly Transactions": {
+      "main": [[{ "node": "Acquire Delivery Reservation", "type": "main", "index": 0 }]]
+    },
+    "Acquire Delivery Reservation": {
+      "main": [[{ "node": "Read Reserved Delivery", "type": "main", "index": 0 }]]
+    },
+    "Read Reserved Delivery": {
+      "main": [[{ "node": "Prepare Firefly Transaction", "type": "main", "index": 0 }]]
+    },
+    "Prepare Firefly Transaction": {
+      "main": [[{ "node": "If Preparation Failed", "type": "main", "index": 0 }]]
+    },
+    "If Preparation Failed": {
+      "main": [
+        [{ "node": "Record Delivery Review", "type": "main", "index": 0 }],
+        [{ "node": "Search Firefly Transaction", "type": "main", "index": 0 }]
+      ]
+    },
+    "Record Delivery Review": {
+      "main": []
+    },
+    "Search Firefly Transaction": {
+      "main": [[{ "node": "Normalize Search Result", "type": "main", "index": 0 }]]
+    },
+    "Normalize Search Result": {
+      "main": [[{ "node": "If Search Retry", "type": "main", "index": 0 }]]
+    },
+    "If Search Retry": {
+      "main": [
+        [{ "node": "Release Reservation", "type": "main", "index": 0 }],
+        [{ "node": "If Search Ambiguous", "type": "main", "index": 0 }]
+      ]
+    },
+    "Release Reservation": {
+      "main": []
+    },
+    "If Search Ambiguous": {
+      "main": [
+        [{ "node": "Prepare Ambiguous Review", "type": "main", "index": 0 }],
+        [{ "node": "Dispatch Delivery", "type": "main", "index": 0 }]
+      ]
+    },
+    "Prepare Ambiguous Review": {
+      "main": [[{ "node": "Record Delivery Review", "type": "main", "index": 0 }]]
+    },
+    "Dispatch Delivery": {
+      "main": [[{ "node": "Expand Dispatch Result", "type": "main", "index": 0 }]]
+    },
+    "Expand Dispatch Result": {
+      "main": [[{ "node": "If Delivery Dispatched", "type": "main", "index": 0 }]]
+    },
+    "If Delivery Dispatched": {
+      "main": [
+        [{ "node": "If Transaction Must Be Created", "type": "main", "index": 0 }],
+        [{ "node": "Release Reservation", "type": "main", "index": 0 }]
+      ]
+    },
+    "If Transaction Must Be Created": {
+      "main": [
+        [{ "node": "Create Firefly Transaction", "type": "main", "index": 0 }],
+        [{ "node": "Prepare Existing Match", "type": "main", "index": 0 }]
+      ]
+    },
+    "Create Firefly Transaction": {
+      "main": [[{ "node": "Validate Firefly Response", "type": "main", "index": 0 }]]
+    },
+    "Validate Firefly Response": {
+      "main": [[{ "node": "If Delivery Can Be Acknowledged", "type": "main", "index": 0 }]]
+    },
+    "Prepare Existing Match": {
+      "main": [[{ "node": "If Delivery Can Be Acknowledged", "type": "main", "index": 0 }]]
+    },
+    "If Delivery Can Be Acknowledged": {
+      "main": [
+        [{ "node": "Acknowledge Delivery", "type": "main", "index": 0 }],
+        [{ "node": "Record Delivery Review", "type": "main", "index": 0 }]
+      ]
+    },
+    "Acknowledge Delivery": {
+      "main": [[{ "node": "Check Next Batch", "type": "main", "index": 0 }]]
+    },
+    "Check Next Batch": {
+      "main": [[{ "node": "Continue Next Batch", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "timezone": "__WORKFLOW_TIMEZONE__",
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "tags": []
+}
