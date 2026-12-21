@@ -51,15 +51,26 @@ The chart is available but is not yet deployed. It uses the `firefly_iii` Postgr
 1. Create `FIREFLY_III_DB_PASSWORD` and `APP_KEY` in the Infisical path `/firefly-iii`. Use exactly 32 characters for `APP_KEY`.
 2. Set the Infisical project ID in the shared local override. Set the Firefly domain override as needed.
 3. Keep `ingress.enabled` set to `false`. This is the chart default.
-4. Run `FIREFLY_ENABLED=1 ./scripts/deploy-apps.sh` with owner approval. The script waits for the Firefly PostgreSQL role and database before it installs the chart.
+4. Install Firefly III manually with Helm (none of the `scripts/deploy-*.sh` scripts deploy Firefly III):
+
+   ```bash
+   helm upgrade --install postgresql-operator services/infra/postgresql-operator -n infra \
+     -f services/infra/infisical-happyhouse.yaml -f local/infisical.yaml \
+     --set tenants.firefly-iii.enabled=true
+   kubectl wait --for=condition=Ready role.postgresql.sql.crossplane.io/firefly-iii --timeout=5m
+   kubectl wait --for=condition=Ready database.postgresql.sql.crossplane.io/firefly-iii --timeout=5m
+   helm upgrade --install firefly-iii services/apps/firefly-iii -n default \
+     -f services/infra/infisical-happyhouse.yaml -f local/infisical.yaml -f local/firefly-iii.values.yaml
+   ```
+
 5. Check the Firefly III deployment and CronJob in namespace `default`. The chart schedules the CronJob at 03:00.
 6. Use a port-forward to the Firefly III service on port `8080`. Register the first owner before you enable ingress.
 7. Test registration and sign-in in the owner's browser. The chart sets `COOKIE_SECURE` to `true` and sets `APP_URL` to the configured HTTPS host. Browser behavior through the port-forward is not verified. If registration or sign-in fails, keep ingress disabled and resolve access before proceeding.
-8. Set `ingress.enabled` to `true` in the Firefly release override after the first owner registers. Run `FIREFLY_ENABLED=1 ./scripts/deploy-apps.sh` with owner approval. Test sign-in in the owner's browser through the configured HTTPS host.
+8. Set `ingress.enabled` to `true` in the Firefly release override after the first owner registers. Re-run the manual `helm upgrade --install firefly-iii` command with owner approval. Test sign-in in the owner's browser through the configured HTTPS host.
 
 The chart defaults to `firefly.example.com`. When enabled, the ingress restricts source ranges. A network policy permits traffic from the Traefik namespace and the n8n main pod. Policy enforcement and port-forward access have not been verified in the cluster. Register the owner before enabling workflows that can reach Firefly III.
 
-The Firefly tenant is configured in `postgresql-operator` even when `FIREFLY_ENABLED` is not set. The application release requires the opt-in flag. The init container checks migration commands. Some upstream upgrade commands do not propagate failures, so a ready pod does not prove that every upgrade succeeded. Back up and verify the database before an upgrade.
+The Firefly tenant entry in `postgresql-operator` is disabled by default (`enabled: false`), and no `scripts/deploy-*.sh` script installs Firefly III. The init container checks migration commands. Some upstream upgrade commands do not propagate failures, so a ready pod does not prove that every upgrade succeeded. Back up and verify the database before an upgrade.
 
 The uploads claim uses `nfs-appdata-csi` with a default size of 2Gi. Test an attachment upload before use. NFS write access has not been verified. The Helm keep annotation retains the claim on release removal; it is not a backup.
 
@@ -143,7 +154,8 @@ Use a one-shot Job in namespace `n8n` to run `scripts/firefly-backfill.py` insid
 2. Ensure the Firefly NetworkPolicy includes the backfill pod rule. Apply it with owner approval:
 
    ```bash
-   FIREFLY_ENABLED=1 ./scripts/deploy-apps.sh
+   helm upgrade --install firefly-iii services/apps/firefly-iii -n default \
+     -f services/infra/infisical-happyhouse.yaml -f local/infisical.yaml -f local/firefly-iii.values.yaml
    ```
 
 3. Print the Job manifests:

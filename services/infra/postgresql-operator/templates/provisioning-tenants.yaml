@@ -1,5 +1,6 @@
 {{- if .Values.provisioning.enabled }}
 {{- range $tenantKey, $tenant := .Values.tenants }}
+{{- if and (hasKey $tenant "enabled") (not $tenant.enabled) }}{{ continue }}{{ end }}
 {{- if or (not $.Values.infisical.projectId) (eq $.Values.infisical.projectId "00000000-0000-0000-0000-000000000000") }}
 {{- fail "Set a real infisical.projectId in local/infisical.yaml (or pass --set infisical.projectId=...)" }}
 {{- end }}

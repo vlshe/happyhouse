@@ -89,7 +89,7 @@ class ChartTest(unittest.TestCase):
                 self.assertEqual(run.returncode, expected)
                 self.assertNotIn("private-financial-data", run.stdout + run.stderr)
 
-    def test_script_waits_for_tenant_except_dry_run(self):
+    def test_deploy_apps_never_deploys_firefly(self):
         script = (ROOT / "scripts/deploy-apps.sh").read_text()
         library = '''#!/bin/bash
 REPO_ROOT="$TEST_ROOT"
@@ -110,20 +110,9 @@ helm_release_present() { return 1; }
                 env = {**os.environ, "TEST_ROOT": tmp, "TEST_LOG": str(log), "DRY_RUN": dry_run, "FIREFLY_ENABLED": enabled}
                 subprocess.run(["bash", str(path / "deploy-apps.sh")], env=env, capture_output=True, text=True, check=True)
                 calls = log.read_text().splitlines()
-                wait = [i for i, line in enumerate(calls) if "wait" in line and "firefly-iii" in line]
-                releases = [i for i, line in enumerate(calls) if line.startswith("helm firefly-iii ")]
-                self.assertTrue(all(calls[i].startswith("helm firefly-iii default ") for i in releases))
+                self.assertEqual([line for line in calls if "firefly-iii" in line], [])
                 for name in ("n8n", "monobank-parser", "kredobank-parser"):
                     self.assertTrue(any(line.startswith(f"helm {name} ") for line in calls))
-                self.assertEqual(len(releases), int(enabled))
-                if enabled == "0" or dry_run == "1":
-                    self.assertEqual(wait, [])
-                else:
-                    self.assertEqual(len(wait), 2)
-                    operator = next(i for i, line in enumerate(calls) if line.startswith("helm postgresql-operator "))
-                    self.assertTrue(operator < min(wait) <= max(wait) < releases[0])
-                    self.assertTrue(any("role.postgresql.sql.crossplane.io/firefly-iii" in calls[i] for i in wait))
-                    self.assertTrue(any("database.postgresql.sql.crossplane.io/firefly-iii" in calls[i] for i in wait))
 
     def test_network_policy_limits_ingress(self):
         result = subprocess.run(
@@ -170,7 +159,7 @@ helm_release_present() { return 1; }
 
     def test_tenant_policy_is_configurable(self):
         result = subprocess.run(
-            ["helm", "template", "postgresql-operator", str(ROOT / "services/infra/postgresql-operator"), "--namespace", "infra", "--set", "infisical.projectId=test-project-id", "--set", "tenants.n8n.databaseDeletionPolicy=Orphan", "--set", "tenants.firefly-iii.databaseDeletionPolicy=Delete"],
+            ["helm", "template", "postgresql-operator", str(ROOT / "services/infra/postgresql-operator"), "--namespace", "infra", "--set", "infisical.projectId=test-project-id", "--set", "tenants.firefly-iii.enabled=true", "--set", "tenants.n8n.databaseDeletionPolicy=Orphan", "--set", "tenants.firefly-iii.databaseDeletionPolicy=Delete"],
             capture_output=True, text=True, check=True,
         )
         databases = {o["metadata"]["name"]: o for o in yaml.safe_load_all(result.stdout) if o and o["kind"] == "Database"}
@@ -178,12 +167,18 @@ helm_release_present() { return 1; }
         self.assertEqual(databases["firefly-iii"]["spec"].get("deletionPolicy"), "Delete")
         self.assertNotIn("deletionPolicy", databases["finance"]["spec"])
 
-    def test_tenant_is_rendered(self):
-        result = subprocess.run(
+    def test_tenant_disabled_by_default_and_orphan_when_enabled(self):
+        default_render = subprocess.run(
             ["helm", "template", "postgresql-operator", str(ROOT / "services/infra/postgresql-operator"), "--namespace", "infra", "--set", "infisical.projectId=test-project-id"],
             capture_output=True, text=True, check=True,
         )
-        objects = list(yaml.safe_load_all(result.stdout))
+        self.assertNotIn("firefly-iii", default_render.stdout)
+
+        enabled_render = subprocess.run(
+            ["helm", "template", "postgresql-operator", str(ROOT / "services/infra/postgresql-operator"), "--namespace", "infra", "--set", "infisical.projectId=test-project-id", "--set", "tenants.firefly-iii.enabled=true"],
+            capture_output=True, text=True, check=True,
+        )
+        objects = list(yaml.safe_load_all(enabled_render.stdout))
         databases = {o["metadata"]["name"]: o for o in objects if o and o["kind"] == "Database"}
         self.assertEqual(databases["firefly-iii"]["spec"].get("deletionPolicy"), "Orphan")
         self.assertNotIn("deletionPolicy", databases["n8n"]["spec"])
