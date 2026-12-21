@@ -24,9 +24,12 @@ Central reference for live releases, pinned chart versions, cluster components, 
 
 ### Chart versions
 
+The Firefly III chart is available for deployment. It is not listed as a live release. Its image tag and digest are pinned in [values](../services/apps/firefly-iii/values.yaml).
+
 | Chart folder | Chart version | Dependency | Dependency version |
 |---|---|---|---|
 | [services/apps/actual-budget](../services/apps/actual-budget) | 0.1.0 | - | - |
+| [services/apps/firefly-iii](../services/apps/firefly-iii) | 0.1.0 | - | - |
 | [services/apps/jellyarr](../services/apps/jellyarr) | 1.0.0 | - | - |
 | [services/apps/n8n](../services/apps/n8n) | 0.1.0 | - | - |
 | [services/apps/monobank-parser](../services/apps/monobank-parser) | 0.1.0 | - | - |

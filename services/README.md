@@ -18,6 +18,7 @@ Helm charts, upstream values files, and Secret Zero templates for all cluster wo
 | `infra/postgresql-operator` | Own templates + `files/provider-sql.yaml` | `postgresql-operator` | `infra` | `deploy-core-data.sh` |
 | `apps/jellyarr` | Own templates (6 media apps + PV/PVCs) | `jellyarr` | `media` | `deploy-apps.sh` |
 | `apps/actual-budget` | Own templates (server, API, `InfisicalSecret`) | `actual-budget` | `default` | `deploy-apps.sh` |
+| `apps/firefly-iii` | Own templates (application, CronJob, `InfisicalSecret`) | `firefly-iii` | `default` | Manual `helm upgrade --install` (excluded from `deploy-*.sh`) |
 | `apps/n8n` | Own templates (`n8n`, `task-runner`, `InfisicalSecret`) | `n8n` | `n8n` | `deploy-apps.sh` |
 | `apps/monobank-parser` | Own templates (`ClusterIP` parser API, `NetworkPolicy`) | `monobank-parser` | `n8n` | `deploy-apps.sh` |
 | `apps/kredobank-parser` | Own templates (`ClusterIP` parser API, `NetworkPolicy`) | `kredobank-parser` | `n8n` | `deploy-apps.sh` |

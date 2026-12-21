@@ -46,7 +46,7 @@ Applies `terraform/live/core-infra` (SDN, firewall, Debian cloud-init template `
 helm list -A
 ```
 
-Installs `init-meta` (`nfs-csi` + `nfs-storage`), `traefik` (`10.0.3.22`), and `monitoring`. Note: `infra/infra-redis-pvc` uses `local-path` (`WaitForFirstConsumer`) and stays `Pending` until Redis starts in Step 3.
+Installs `init-meta` (`nfs-csi` + `nfs-storage`), `traefik` (`10.0.3.22`), and `monitoring`. `infra/infra-redis-pvc` binds to the static NFS volume `infra-redis-pv` (migration to `local-path` is tracked in [Roadmap](roadmap.md)).
 
 ### Step 3: Deploy Secret Zero (Phase A) and core data
 
@@ -79,4 +79,4 @@ kubectl get pods -n media -n default -n n8n
 kubectl get infisicalsecret,ingressroute -A
 ```
 
-Pre-creates `Namespace/media` with Helm adoption metadata on first install, then deploys `jellyarr`, `actual-budget`, `postgresql-operator` tenants, and `n8n`. Pass `DRY_RUN=1` to any `deploy-*.sh` script to test client rendering without mutating the cluster.
+Pre-creates `Namespace/media` with Helm adoption metadata on first install, then deploys `jellyarr`, `actual-budget`, the `n8n` and `finance` tenants, and `n8n`. No `scripts/deploy-*.sh` script deploys Firefly III. Pass `DRY_RUN=1` to any `deploy-*.sh` script to test client rendering without mutating the cluster.

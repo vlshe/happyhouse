@@ -1,8 +1,15 @@
 {
   "id": "finance-wf2-gdrive-intake",
-  "name": "WF-2: Google Drive Statement Intake",
+  "name": "WF-2: Kredobank Statement Intake",
   "nodes": [
     {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {}
+          ]
+        }
+      },
       "id": "wf2-schedule",
       "name": "Schedule Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
@@ -10,95 +17,74 @@
       "position": [
         0,
         0
-      ],
-      "parameters": {
-        "rule": {
-          "interval": [
-            {
-              "field": "minutes",
-              "minutesInterval": 15
-            }
-          ]
-        }
-      }
+      ]
     },
     {
+      "parameters": {},
       "id": "wf2-manual",
       "name": "Manual Trigger",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
       "position": [
         0,
-        200
-      ],
-      "parameters": {}
+        208
+      ]
     },
     {
-      "id": "wf2-search-inbox",
-      "name": "Search Inbox",
-      "type": "n8n-nodes-base.googleDrive",
-      "typeVersion": 3,
-      "position": [
-        240,
-        100
-      ],
       "parameters": {
         "resource": "fileFolder",
-        "operation": "search",
         "searchMethod": "query",
         "queryString": "'__GDRIVE_INBOX_KREDOBANK_FOLDER_ID__' in parents and trashed = false and mimeType != 'application/vnd.google-apps.folder'",
         "returnAll": true,
         "filter": {},
         "options": {}
       },
+      "id": "wf2-search-inbox",
+      "name": "Search Inbox",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        240,
+        96
+      ],
+      "alwaysOutputData": false,
       "credentials": {
         "googleDriveOAuth2Api": {
           "id": "__CRED_GDRIVE_ID__",
-          "name": "Google Drive"
+          "name": "Google Drive account"
         }
-      },
-      "alwaysOutputData": false
+      }
     },
     {
+      "parameters": {
+        "options": {
+          "reset": false
+        }
+      },
       "id": "wf2-loop-files",
       "name": "Loop Over Files",
       "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
       "position": [
         480,
-        100
-      ],
-      "parameters": {
-        "batchSize": 1,
-        "options": {
-          "reset": false
-        }
-      }
+        96
+      ]
     },
     {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Find the lowercase file extension. Only xlsx and pdf go to the parser.\nconst name = String($json.name ?? '');\nconst dot = name.lastIndexOf('.');\nconst ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';\nconst supported = ext === 'xlsx' || ext === 'pdf';\n\nreturn {\n  json: {\n    ...$json,\n    extension: ext,\n    supported,\n    format: supported ? ext : null,\n  },\n};\n"
+      },
       "id": "wf2-check-extension",
       "name": "Check Extension",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         720,
-        200
-      ],
-      "parameters": {
-        "language": "javaScript",
-        "jsCode": "// Find the lowercase file extension. Only xlsx and pdf go to the parser.\nconst name = String($json.name ?? '');\nconst dot = name.lastIndexOf('.');\nconst ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';\nconst supported = ext === 'xlsx' || ext === 'pdf';\n\nreturn {\n  json: {\n    ...$json,\n    extension: ext,\n    supported,\n    format: supported ? ext : null,\n  },\n};\n",
-        "mode": "runOnceForEachItem"
-      }
+        208
+      ]
     },
     {
-      "id": "wf2-if-supported",
-      "name": "If Supported",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        960,
-        200
-      ],
       "parameters": {
         "conditions": {
           "options": {
@@ -122,19 +108,18 @@
           "combinator": "and"
         },
         "options": {}
-      }
+      },
+      "id": "wf2-if-supported",
+      "name": "If Supported",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        208
+      ]
     },
     {
-      "id": "wf2-move-unsupported",
-      "name": "Move to Unsupported",
-      "type": "n8n-nodes-base.googleDrive",
-      "typeVersion": 3,
-      "position": [
-        1200,
-        420
-      ],
       "parameters": {
-        "resource": "file",
         "operation": "move",
         "fileId": {
           "__rl": true,
@@ -153,24 +138,23 @@
           "mode": "id"
         }
       },
-      "credentials": {
-        "googleDriveOAuth2Api": {
-          "id": "__CRED_GDRIVE_ID__",
-          "name": "Google Drive"
-        }
-      }
-    },
-    {
-      "id": "wf2-download",
-      "name": "Download File",
+      "id": "wf2-move-unsupported",
+      "name": "Move to Unsupported",
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
       "position": [
         1200,
-        100
+        416
       ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "__CRED_GDRIVE_ID__",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
       "parameters": {
-        "resource": "file",
         "operation": "download",
         "fileId": {
           "__rl": true,
@@ -181,22 +165,22 @@
           "binaryPropertyName": "data"
         }
       },
+      "id": "wf2-download",
+      "name": "Download File",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1200,
+        96
+      ],
       "credentials": {
         "googleDriveOAuth2Api": {
           "id": "__CRED_GDRIVE_ID__",
-          "name": "Google Drive"
+          "name": "Google Drive account"
         }
       }
     },
     {
-      "id": "wf2-parse-statement",
-      "name": "Parse Statement",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        1440,
-        100
-      ],
       "parameters": {
         "method": "POST",
         "url": "=http://kredobank-parser.n8n.svc.cluster.local:8000/v1/kredobank/parse?format={{ $('Check Extension').item.json.format }}",
@@ -223,17 +207,17 @@
           "timeout": 120000
         }
       },
+      "id": "wf2-parse-statement",
+      "name": "Parse Statement",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1440,
+        96
+      ],
       "onError": "continueRegularOutput"
     },
     {
-      "id": "wf2-if-parse-2xx",
-      "name": "If Parse 2xx",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        1680,
-        100
-      ],
       "parameters": {
         "conditions": {
           "options": {
@@ -257,17 +241,17 @@
           "combinator": "and"
         },
         "options": {}
-      }
-    },
-    {
-      "id": "wf2-if-permanent-4xx",
-      "name": "If Permanent 4xx",
+      },
+      "id": "wf2-if-parse-2xx",
+      "name": "If Parse 2xx",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1920,
-        320
-      ],
+        1680,
+        96
+      ]
+    },
+    {
       "parameters": {
         "conditions": {
           "options": {
@@ -291,9 +275,25 @@
           "combinator": "and"
         },
         "options": {}
-      }
+      },
+      "id": "wf2-if-permanent-4xx",
+      "name": "If Permanent 4xx",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1920,
+        320
+      ]
     },
     {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT a.id AS account_id, a.currency\nFROM account a\nJOIN bank b ON b.id = a.bank_id\nWHERE b.code = 'kredobank'\n  AND a.iban = $1::text\n  AND a.currency = $2::text;",
+        "options": {
+          "queryBatching": "independently",
+          "queryReplacement": "={{ [$json.body.summary.account_iban, $json.body.summary.currency] }}"
+        }
+      },
       "id": "wf2-resolve-account",
       "name": "Resolve Kredobank Account",
       "type": "n8n-nodes-base.postgres",
@@ -302,32 +302,15 @@
         1920,
         0
       ],
-      "parameters": {
-        "resource": "database",
-        "operation": "executeQuery",
-        "query": "SELECT a.id AS account_id, a.currency\nFROM account a\nJOIN bank b ON b.id = a.bank_id\nWHERE b.code = 'kredobank'\n  AND a.iban = $1::text\n  AND a.currency = $2::text;",
-        "options": {
-          "queryBatching": "independently",
-          "queryReplacement": "={{ [$json.body.summary.account_iban, $json.body.summary.currency] }}"
-        }
-      },
+      "alwaysOutputData": true,
       "credentials": {
         "postgres": {
           "id": "__CRED_POSTGRES_FINANCE_ID__",
-          "name": "Postgres Finance"
+          "name": "Postgres account"
         }
-      },
-      "alwaysOutputData": true
+      }
     },
     {
-      "id": "wf2-if-account-resolved",
-      "name": "If Account Resolved",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        2160,
-        0
-      ],
       "parameters": {
         "conditions": {
           "options": {
@@ -351,34 +334,32 @@
           "combinator": "and"
         },
         "options": {}
-      }
+      },
+      "id": "wf2-if-account-resolved",
+      "name": "If Account Resolved",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2160,
+        0
+      ]
     },
     {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Build the query parameters of the atomic load ($1..$6 of wf2_load).\nconst parsed = $('Parse Statement').item.json.body;\nconst fileId = $('Check Extension').item.json.id;\nconst summary = parsed.summary;\n\n// The statement period is a pair of calendar dates in the configured workflow timezone. Store the first and the last second of the period.\nconst periodStart = DateTime.fromISO(String(summary.period_start), { zone: '__WORKFLOW_TIMEZONE__' }).startOf('day');\nconst periodEnd = DateTime.fromISO(String(summary.period_end), { zone: '__WORKFLOW_TIMEZONE__' })\n  .endOf('day')\n  .set({ millisecond: 0 });\nif (!periodStart.isValid || !periodEnd.isValid) {\n  throw new Error('The parser returned an invalid statement period.');\n}\nif (!/^[0-9a-f]{64}$/.test(String(parsed.content_sha256))) {\n  throw new Error('The parser returned an invalid content_sha256.');\n}\n\nreturn {\n  json: {\n    account_id: $json.account_id,\n    location: `gdrive://${fileId}`,\n    content_sha256: parsed.content_sha256,\n    period_start: periodStart.toISO({ suppressMilliseconds: true }),\n    period_end: periodEnd.toISO({ suppressMilliseconds: true }),\n    transactions_json: JSON.stringify(parsed.transactions ?? []),\n  },\n};\n"
+      },
       "id": "wf2-build-load-params",
       "name": "Build Load Params",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         2400,
-        -100
-      ],
-      "parameters": {
-        "language": "javaScript",
-        "jsCode": "// Build the query parameters of the atomic load ($1..$6 of wf2_load).\nconst parsed = $('Parse Statement').item.json.body;\nconst fileId = $('Check Extension').item.json.id;\nconst summary = parsed.summary;\n\n// The statement period is a pair of calendar dates in the configured workflow timezone. Store the first and the last second of the period.\nconst periodStart = DateTime.fromISO(String(summary.period_start), { zone: '__WORKFLOW_TIMEZONE__' }).startOf('day');\nconst periodEnd = DateTime.fromISO(String(summary.period_end), { zone: '__WORKFLOW_TIMEZONE__' })\n  .endOf('day')\n  .set({ millisecond: 0 });\nif (!periodStart.isValid || !periodEnd.isValid) {\n  throw new Error('The parser returned an invalid statement period.');\n}\nif (!/^[0-9a-f]{64}$/.test(String(parsed.content_sha256))) {\n  throw new Error('The parser returned an invalid content_sha256.');\n}\n\nreturn {\n  json: {\n    account_id: $json.account_id,\n    location: `gdrive://${fileId}`,\n    content_sha256: parsed.content_sha256,\n    period_start: periodStart.toISO({ suppressMilliseconds: true }),\n    period_end: periodEnd.toISO({ suppressMilliseconds: true }),\n    transactions_json: JSON.stringify(parsed.transactions ?? []),\n  },\n};\n",
-        "mode": "runOnceForEachItem"
-      }
+        -96
+      ]
     },
     {
-      "id": "wf2-atomic-load",
-      "name": "Atomic Load",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
-      "position": [
-        2640,
-        -100
-      ],
       "parameters": {
-        "resource": "database",
         "operation": "executeQuery",
         "query": "WITH src AS (\n  INSERT INTO import_source (account_id, kind, location, content_sha256, period_start, period_end)\n  VALUES ($1::int, 'file', $2::text, decode($3::text, 'hex'), $4::timestamptz, $5::timestamptz)\n  ON CONFLICT (account_id, content_sha256) WHERE content_sha256 IS NOT NULL DO NOTHING\n  RETURNING id\n),\nr AS (\n  SELECT *\n  FROM jsonb_to_recordset($6::jsonb) AS x (\n    external_id           text,\n    transaction_date      date,\n    booked_at             timestamptz,\n    amount_minor          bigint,\n    original_amount_minor bigint,\n    original_currency     char(3),\n    description           text,\n    payee                 text,\n    notes                 text\n  )\n),\nins AS (\n  INSERT INTO transaction (\n    account_id, import_source_id, external_id, transaction_date, booked_at,\n    amount_minor, original_amount_minor, original_currency,\n    description, payee, notes, pending\n  )\n  SELECT\n    $1::int, src.id, r.external_id, r.transaction_date, r.booked_at,\n    r.amount_minor, r.original_amount_minor, r.original_currency,\n    r.description, r.payee, r.notes, false\n  FROM src\n  CROSS JOIN r\n  ON CONFLICT (account_id, external_id) WHERE external_id IS NOT NULL DO NOTHING\n  RETURNING 1\n)\nSELECT\n  (SELECT id FROM src) AS import_source_id,\n  (SELECT count(*) FROM ins) AS inserted,\n  (SELECT count(*) FROM r) AS parsed;",
         "options": {
@@ -386,25 +367,24 @@
           "queryReplacement": "={{ [$json.account_id, $json.location, $json.content_sha256, $json.period_start, $json.period_end, $json.transactions_json] }}"
         }
       },
+      "id": "wf2-atomic-load",
+      "name": "Atomic Load",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        2640,
+        -96
+      ],
       "credentials": {
         "postgres": {
           "id": "__CRED_POSTGRES_FINANCE_ID__",
-          "name": "Postgres Finance"
+          "name": "Postgres account"
         }
       },
       "onError": "continueErrorOutput"
     },
     {
-      "id": "wf2-move-processed",
-      "name": "Move to Processed",
-      "type": "n8n-nodes-base.googleDrive",
-      "typeVersion": 3,
-      "position": [
-        2880,
-        -200
-      ],
       "parameters": {
-        "resource": "file",
         "operation": "move",
         "fileId": {
           "__rl": true,
@@ -423,24 +403,23 @@
           "mode": "id"
         }
       },
-      "credentials": {
-        "googleDriveOAuth2Api": {
-          "id": "__CRED_GDRIVE_ID__",
-          "name": "Google Drive"
-        }
-      }
-    },
-    {
-      "id": "wf2-move-failed",
-      "name": "Move to Failed",
+      "id": "wf2-move-processed",
+      "name": "Move to Processed",
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
       "position": [
         2880,
-        320
+        -192
       ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "__CRED_GDRIVE_ID__",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
       "parameters": {
-        "resource": "file",
         "operation": "move",
         "fileId": {
           "__rl": true,
@@ -459,10 +438,18 @@
           "mode": "id"
         }
       },
+      "id": "wf2-move-failed",
+      "name": "Move to Failed",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2880,
+        320
+      ],
       "credentials": {
         "googleDriveOAuth2Api": {
           "id": "__CRED_GDRIVE_ID__",
-          "name": "Google Drive"
+          "name": "Google Drive account"
         }
       }
     }
@@ -695,6 +682,7 @@
   "active": false,
   "settings": {
     "executionOrder": "v1",
-    "timezone": "__WORKFLOW_TIMEZONE__"
+    "timezone": "__WORKFLOW_TIMEZONE__",
+    "binaryMode": "separate"
   }
 }

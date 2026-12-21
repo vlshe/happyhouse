@@ -42,6 +42,7 @@ done
 
 echo "Running multi-target rollback regression..."
 bash "$SCRIPT_DIR/tests/test_multi_actual_targets_rollback.sh" "$CONTAINER_NAME"
+bash "$SCRIPT_DIR/tests/test_shared_delivery_rollback.sh" "$CONTAINER_NAME"
 
 for f in "$SCRIPT_DIR"/tests/*.sql; do
   run_sql "$f"
@@ -371,8 +372,456 @@ run_wf1_window_tests() {
   node --test "$SCRIPT_DIR/tests/test_wf1_windows.mjs"
 }
 
+test_delivery_concurrency() {
+  local setup acct_id target_id tx_id token tx_rev account_rev target_rev
+  setup="$(psql_query <<'SQL'
+WITH acct AS (
+  INSERT INTO account (bank_id, external_id, name, currency)
+  SELECT id, 'delivery-concurrency', 'Delivery concurrency', 'USD' FROM bank WHERE code = 'monobank'
+  RETURNING id
+), target AS (
+  INSERT INTO account_delivery_target (account_id, provider, instance_id, remote_account_id)
+  SELECT id, 'another-app', 'test-instance', 'test-account' FROM acct RETURNING id, account_id
+), tx AS (
+  INSERT INTO transaction (account_id, transaction_date, amount_minor, description)
+  SELECT account_id, DATE '2026-01-01', -100, 'Concurrency' FROM target RETURNING id, account_id
+)
+SELECT tx.account_id, target.id, tx.id FROM tx JOIN target ON target.account_id = tx.account_id;
+SQL
+)"
+  IFS='|' read -r acct_id target_id tx_id <<<"$setup"
+  token="$(psql_query -c "SELECT delivery_acquire($tx_id, $target_id)")"
+  if [ -z "$token" ] || [ -n "$(psql_query -c "SELECT delivery_acquire($tx_id, $target_id)")" ]; then
+    echo 'ERROR: delivery claim did not exclude the second session' >&2
+    return 1
+  fi
+  IFS='|' read -r tx_rev account_rev target_rev <<<"$(psql_query -c "SELECT transaction_revision, account_revision, target_revision FROM transaction_actual_sync WHERE transaction_id = $tx_id AND target_id = $target_id")"
+  local cancel_fifo="$TMP_DIR/delivery_cancel_first.in"
+  mkfifo "$cancel_fifo"
+  exec 8<>"$cancel_fifo"
+  docker exec -i -e PGAPPNAME=delivery_cancel_first "$CONTAINER_NAME" \
+    psql -U postgres -d finance -v ON_ERROR_STOP=1 -Atq < "$cancel_fifo" > "$TMP_DIR/delivery_cancel_first.out" 2>&1 &
+  local cancel_first_pid=$!
+  cat >&8 <<SQL
+BEGIN;
+SELECT delivery_release($tx_id, $target_id, '$token');
+SELECT 'DELIVERY_CANCEL_LOCKED';
+SQL
+  wait_for_marker "$TMP_DIR/delivery_cancel_first.out" 'DELIVERY_CANCEL_LOCKED'
+  docker exec -i -e PGAPPNAME=delivery_late_dispatch "$CONTAINER_NAME" \
+    psql -U postgres -d finance -v ON_ERROR_STOP=1 -Atq > "$TMP_DIR/delivery_late_dispatch.out" 2>&1 <<SQL &
+SELECT delivery_dispatch($tx_id, $target_id, '$token', $tx_rev, $account_rev, $target_rev, 'test');
+SQL
+  local late_dispatch_pid=$!
+  if ! wait_for_lock_wait 'delivery_late_dispatch' "$late_dispatch_pid" 'late delivery dispatch'; then
+    printf 'ROLLBACK;\n\\q\n' >&8
+    exec 8>&-
+    wait "$cancel_first_pid" 2>/dev/null || true
+    wait "$late_dispatch_pid" 2>/dev/null || true
+    return 1
+  fi
+  printf 'COMMIT;\n\\q\n' >&8
+  exec 8>&-
+  wait "$cancel_first_pid"
+  wait "$late_dispatch_pid"
+  if [ "$(<"$TMP_DIR/delivery_late_dispatch.out")" != 'f' ]; then
+    echo 'ERROR: cancelled token dispatched' >&2
+    return 1
+  fi
+  token="$(psql_query -c "SELECT delivery_acquire($tx_id, $target_id)")"
+  local dispatch_fifo="$TMP_DIR/delivery_dispatch.in"
+  mkfifo "$dispatch_fifo"
+  exec 7<>"$dispatch_fifo"
+  docker exec -i -e PGAPPNAME=delivery_dispatch "$CONTAINER_NAME" \
+    psql -U postgres -d finance -v ON_ERROR_STOP=1 -Atq < "$dispatch_fifo" > "$TMP_DIR/delivery_dispatch.out" 2>&1 &
+  local dispatch_pid=$!
+  cat >&7 <<SQL
+BEGIN;
+SELECT delivery_dispatch($tx_id, $target_id, '$token', $tx_rev, $account_rev, $target_rev, 'test');
+SELECT 'DELIVERY_DISPATCH_LOCKED';
+SQL
+  wait_for_marker "$TMP_DIR/delivery_dispatch.out" 'DELIVERY_DISPATCH_LOCKED'
+  docker exec -i -e PGAPPNAME=delivery_cancel "$CONTAINER_NAME" \
+    psql -U postgres -d finance -v ON_ERROR_STOP=1 -Atq > "$TMP_DIR/delivery_cancel.out" 2>&1 <<SQL &
+SELECT delivery_release($tx_id, $target_id, '$token');
+SQL
+  local cancel_pid=$!
+  if ! wait_for_lock_wait 'delivery_cancel' "$cancel_pid" 'delivery cancellation'; then
+    printf 'ROLLBACK;\n\\q\n' >&7
+    exec 7>&-
+    wait "$dispatch_pid" 2>/dev/null || true
+    wait "$cancel_pid" 2>/dev/null || true
+    return 1
+  fi
+  printf 'COMMIT;\n\\q\n' >&7
+  exec 7>&-
+  wait "$dispatch_pid"
+  wait "$cancel_pid"
+  if [ "$(<"$TMP_DIR/delivery_cancel.out")" != 'f' ]; then
+    echo 'ERROR: cancellation released a dispatched claim' >&2
+    return 1
+  fi
+  local fifo="$TMP_DIR/delivery_ack.in"
+  mkfifo "$fifo"
+  exec 6<>"$fifo"
+  docker exec -i -e PGAPPNAME=delivery_ack "$CONTAINER_NAME" \
+    psql -U postgres -d finance -v ON_ERROR_STOP=1 -Atq < "$fifo" > "$TMP_DIR/delivery_ack.out" 2>&1 &
+  local ack_pid=$!
+  cat >&6 <<SQL
+BEGIN;
+SELECT delivery_ack($tx_id, $target_id, '$token', 'group', 'journal');
+SELECT 'DELIVERY_ACK_LOCKED';
+SQL
+  wait_for_marker "$TMP_DIR/delivery_ack.out" 'DELIVERY_ACK_LOCKED'
+  docker exec -i -e PGAPPNAME=delivery_currency "$CONTAINER_NAME" \
+    psql -U postgres -d finance -v ON_ERROR_STOP=1 -Atq > "$TMP_DIR/delivery_currency.out" 2>&1 <<SQL &
+UPDATE account SET currency = 'EUR' WHERE id = $acct_id;
+SQL
+  local update_pid=$!
+  if ! wait_for_lock_wait 'delivery_currency' "$update_pid" 'delivery currency update'; then
+    printf 'ROLLBACK;\n\\q\n' >&6
+    exec 6>&-
+    wait "$ack_pid" 2>/dev/null || true
+    wait "$update_pid" 2>/dev/null || true
+    return 1
+  fi
+  printf 'COMMIT;\n\\q\n' >&6
+  exec 6>&-
+  wait "$ack_pid"
+  wait "$update_pid"
+  if [ "$(psql_query -c "SELECT count(*) FROM transaction_actual_sync WHERE transaction_id = $tx_id AND target_id = $target_id AND remote_group_id = 'group' AND account_revision <> (SELECT delivery_revision FROM account WHERE id = $acct_id)")" != '1' ]; then
+    echo 'ERROR: currency update did not retain stale delivery revisions' >&2
+    return 1
+  fi
+  if [ "$(psql_query -c "SELECT count(*) FROM transaction_actual_sync WHERE transaction_id = $tx_id AND target_id = $target_id AND token IS NULL AND status = 'synced'")" != '1' ]; then
+    echo 'ERROR: delivery completion did not retain the attempt' >&2
+    return 1
+  fi
+}
+
+test_delivery_ack_acquire_race() {
+  local setup target_id tx_id token tx_rev account_rev target_rev
+  setup="$(psql_query <<'SQL'
+WITH acct AS (
+  INSERT INTO account (bank_id, external_id, name, currency)
+  SELECT id, 'delivery-ack-race', 'Delivery ACK race', 'USD' FROM bank WHERE code = 'monobank' RETURNING id
+), target AS (
+  INSERT INTO account_delivery_target (account_id, provider, instance_id, remote_account_id)
+  SELECT id, 'firefly', 'test-instance', 'race-account' FROM acct RETURNING id, account_id
+), tx AS (
+  INSERT INTO transaction (account_id, transaction_date, amount_minor, description)
+  SELECT account_id, DATE '2026-01-01', -100, 'ACK race' FROM target RETURNING id, account_id
+)
+SELECT target.id, tx.id FROM tx JOIN target ON target.account_id = tx.account_id;
+SQL
+)"
+  IFS='|' read -r target_id tx_id <<<"$setup"
+  token="$(psql_query -c "SELECT delivery_acquire($tx_id, $target_id)")"
+  IFS='|' read -r tx_rev account_rev target_rev <<<"$(psql_query -c "SELECT transaction_revision, account_revision, target_revision FROM transaction_actual_sync WHERE transaction_id = $tx_id AND target_id = $target_id")"
+  psql_query -c "SELECT delivery_dispatch($tx_id, $target_id, '$token', $tx_rev, $account_rev, $target_rev, 'race-test')" >/dev/null
+  local fifo="$TMP_DIR/delivery_ack_race.in"
+  mkfifo "$fifo"
+  exec 9<>"$fifo"
+  docker exec -i -e PGAPPNAME=delivery_ack_race "$CONTAINER_NAME" \
+    psql -U postgres -d finance -v ON_ERROR_STOP=1 -Atq < "$fifo" > "$TMP_DIR/delivery_ack_race.out" 2>&1 &
+  local ack_pid=$!
+  cat >&9 <<SQL
+BEGIN;
+SELECT delivery_ack($tx_id, $target_id, '$token', 'race-group', 'race-journal');
+SELECT 'ACK_RACE_LOCKED';
+SQL
+  wait_for_marker "$TMP_DIR/delivery_ack_race.out" 'ACK_RACE_LOCKED'
+  docker exec -i -e PGAPPNAME=delivery_acquire_race "$CONTAINER_NAME" \
+    psql -U postgres -d finance -v ON_ERROR_STOP=1 -Atq > "$TMP_DIR/delivery_acquire_race.out" 2>&1 <<SQL &
+SELECT delivery_acquire($tx_id, $target_id);
+SQL
+  local acquire_pid=$!
+  if ! wait_for_lock_wait 'delivery_acquire_race' "$acquire_pid" 'delivery acquire during ACK'; then
+    printf 'ROLLBACK;\n\\q\n' >&9
+    exec 9>&-
+    wait "$ack_pid" 2>/dev/null || true
+    wait "$acquire_pid" 2>/dev/null || true
+    return 1
+  fi
+  printf 'COMMIT;\n\\q\n' >&9
+  exec 9>&-
+  wait "$ack_pid"
+  wait "$acquire_pid"
+  if [ -n "$(<"$TMP_DIR/delivery_acquire_race.out")" ]; then
+    echo 'ERROR: acquisition returned a claim after the current revision was acknowledged' >&2
+    return 1
+  fi
+  local isolation_output
+  if isolation_output="$(psql_query -c "BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT delivery_acquire($tx_id, $target_id)" 2>&1)"; then
+    echo 'ERROR: acquisition accepted repeatable read isolation' >&2
+    return 1
+  fi
+  if [[ "$isolation_output" != *'delivery acquisition requires read committed isolation'* ]]; then
+    echo "ERROR: unexpected isolation failure: $isolation_output" >&2
+    return 1
+  fi
+}
+
+test_rollback_lock_contention() {
+  local fifo="$TMP_DIR/rollback_lock.in"
+  mkfifo "$fifo"
+  exec 5<>"$fifo"
+  docker exec -i -e PGAPPNAME=rollback_lock_holder "$CONTAINER_NAME" \
+    psql -U postgres -d finance -v ON_ERROR_STOP=1 -Atq < "$fifo" > "$TMP_DIR/rollback_lock.out" 2>&1 &
+  local holder_pid=$!
+  cat >&5 <<'SQL'
+BEGIN;
+LOCK TABLE account IN ROW EXCLUSIVE MODE;
+SELECT 'ROLLBACK_LOCK_HELD';
+SQL
+  wait_for_marker "$TMP_DIR/rollback_lock.out" 'ROLLBACK_LOCK_HELD'
+  local status=0
+  sed -n '/^-- migrate:down/,$p' "$SCRIPT_DIR/migrations/202612170001_shared_delivery.sql" |
+    timeout 3 docker exec -i "$CONTAINER_NAME" psql -U postgres -d finance -v ON_ERROR_STOP=1 -1 \
+      > "$TMP_DIR/rollback_contended.out" 2>&1 || status=$?
+  printf 'ROLLBACK;\n\\q\n' >&5
+  exec 5>&-
+  wait "$holder_pid"
+  if [ "$status" -eq 0 ] || [ "$status" -eq 124 ] || ! grep -q 'could not obtain lock' "$TMP_DIR/rollback_contended.out"; then
+    echo 'ERROR: contended rollback did not fail immediately on the lock' >&2
+    cat "$TMP_DIR/rollback_contended.out" >&2
+    return 1
+  fi
+}
+
+test_delivery_ack_move_race() {
+  local setup target_id tx_id destination token tx_rev account_rev target_rev
+  setup="$(psql_query <<'SQL'
+WITH source AS (
+  INSERT INTO account (bank_id, external_id, name, currency)
+  SELECT id, 'ack-move-source', 'ACK move source', 'USD' FROM bank WHERE code = 'monobank' RETURNING id
+), destination AS (
+  INSERT INTO account (bank_id, external_id, name, currency)
+  SELECT id, 'ack-move-destination', 'ACK move destination', 'USD' FROM bank WHERE code = 'monobank' RETURNING id
+), target AS (
+  INSERT INTO account_delivery_target (account_id, provider, instance_id, remote_account_id)
+  SELECT id, 'firefly', 'move-instance', 'move-account' FROM source RETURNING id, account_id
+), tx AS (
+  INSERT INTO transaction (account_id, transaction_date, amount_minor, description)
+  SELECT account_id, DATE '2026-01-01', -100, 'ACK move race' FROM target RETURNING id, account_id
+)
+SELECT target.id, tx.id, destination.id FROM tx JOIN target ON target.account_id = tx.account_id CROSS JOIN destination;
+SQL
+)"
+  IFS='|' read -r target_id tx_id destination <<<"$setup"
+  token="$(psql_query -c "SELECT delivery_acquire($tx_id, $target_id)")"
+  IFS='|' read -r tx_rev account_rev target_rev <<<"$(psql_query -c "SELECT transaction_revision, account_revision, target_revision FROM transaction_actual_sync WHERE transaction_id = $tx_id AND target_id = $target_id")"
+  psql_query -c "SELECT delivery_dispatch($tx_id, $target_id, '$token', $tx_rev, $account_rev, $target_rev, 'test')" >/dev/null
+  local fifo="$TMP_DIR/ack_move.in"
+  mkfifo "$fifo"
+  exec 4<>"$fifo"
+  docker exec -i -e PGAPPNAME=ack_move_source "$CONTAINER_NAME" \
+    psql -U postgres -d finance -v ON_ERROR_STOP=1 -Atq < "$fifo" > "$TMP_DIR/ack_move.out" 2>&1 &
+  local move_pid=$!
+  cat >&4 <<SQL
+BEGIN;
+UPDATE transaction SET account_id = $destination WHERE id = $tx_id;
+SELECT 'MOVE_LOCKED';
+SQL
+  wait_for_marker "$TMP_DIR/ack_move.out" 'MOVE_LOCKED'
+  docker exec -i -e PGAPPNAME=ack_move_ack "$CONTAINER_NAME" \
+    psql -U postgres -d finance -v ON_ERROR_STOP=1 -Atq > "$TMP_DIR/ack_move_ack.out" 2>&1 <<SQL &
+SELECT delivery_ack($tx_id, $target_id, '$token', 'move-group', 'move-journal');
+SQL
+  local ack_pid=$!
+  if ! wait_for_lock_wait 'ack_move_ack' "$ack_pid" 'ACK during account move'; then
+    printf 'ROLLBACK;\n\\q\n' >&4
+    exec 4>&-
+    wait "$move_pid" 2>/dev/null || true
+    wait "$ack_pid" 2>/dev/null || true
+    return 1
+  fi
+  printf 'COMMIT;\n\\q\n' >&4
+  exec 4>&-
+  wait "$move_pid"
+  if ! wait "$ack_pid"; then
+    cat "$TMP_DIR/ack_move_ack.out" >&2
+    return 1
+  fi
+  if [ "$(<"$TMP_DIR/ack_move_ack.out")" != 'f' ] ||
+     [ "$(psql_query -c "SELECT count(*) FROM v_firefly_manual_review WHERE transaction_id = $tx_id AND target_id = $target_id AND remote_group_id = 'move-group' AND NOT mapping_matches")" != '1' ]; then
+    echo 'ERROR: moved source ACK did not preserve the stale remote identity' >&2
+    return 1
+  fi
+}
+
+test_stale_target_identity() {
+  local kind="$1" phase="$2" setup target_id tx_id token tx_rev account_rev target_rev
+  setup="$(psql_query <<SQL
+WITH source AS (
+  INSERT INTO account (bank_id, external_id, name, currency)
+  SELECT id, 'identity-$kind-$phase', 'Identity race', 'USD' FROM bank WHERE code = 'monobank' RETURNING id
+), target AS (
+  INSERT INTO account_delivery_target (account_id, provider, instance_id, remote_account_id)
+  SELECT id, 'firefly', 'identity-$kind', 'account' FROM source RETURNING id, account_id
+), tx AS (
+  INSERT INTO transaction (account_id, transaction_date, amount_minor, description)
+  SELECT account_id, DATE '2026-01-01', -100, 'Identity race' FROM target RETURNING id, account_id
+)
+SELECT target.id, tx.id FROM tx JOIN target ON target.account_id = tx.account_id;
+SQL
+)"
+  IFS='|' read -r target_id tx_id <<<"$setup"
+  local fifo="$TMP_DIR/identity_${kind}_${phase}.in"
+  mkfifo "$fifo"
+  exec 4<>"$fifo"
+  docker exec -i -e PGAPPNAME="identity_${kind}" "$CONTAINER_NAME" \
+    psql -U postgres -d finance -v ON_ERROR_STOP=1 -Atq < "$fifo" > "$TMP_DIR/identity_${kind}_${phase}.out" 2>&1 &
+  local stale_pid=$!
+  cat >&4 <<SQL
+BEGIN ISOLATION LEVEL REPEATABLE READ;
+SELECT id FROM account_actual_target WHERE id = $target_id;
+SELECT 'IDENTITY_SNAPSHOT';
+SQL
+  wait_for_marker "$TMP_DIR/identity_${kind}_${phase}.out" 'IDENTITY_SNAPSHOT'
+  token="$(psql_query -c "SELECT delivery_acquire($tx_id, $target_id)")"
+  if [ "$phase" = dispatched ]; then
+    IFS='|' read -r tx_rev account_rev target_rev <<<"$(psql_query -c "SELECT transaction_revision, account_revision, target_revision FROM transaction_actual_sync WHERE transaction_id = $tx_id AND target_id = $target_id")"
+    psql_query -c "SELECT delivery_dispatch($tx_id, $target_id, '$token', $tx_rev, $account_rev, $target_rev, 'test')" >/dev/null
+  fi
+  if [ "$kind" = provider ]; then
+    printf "UPDATE account_actual_target SET provider = 'another-app' WHERE id = %s;\nCOMMIT;\n\\q\n" "$target_id" >&4
+  else
+    printf "UPDATE account_actual_target SET instance_id = 'new-instance' WHERE id = %s;\nCOMMIT;\n\\q\n" "$target_id" >&4
+  fi
+  exec 4>&-
+  if wait "$stale_pid"; then
+    echo "ERROR: stale $kind update succeeded after dispatch" >&2
+    return 1
+  fi
+  if ! grep -qF 'delivery target identity changes require read committed isolation' "$TMP_DIR/identity_${kind}_${phase}.out"; then
+    echo "ERROR: stale $kind update failed for an unexpected reason" >&2
+    cat "$TMP_DIR/identity_${kind}_${phase}.out" >&2
+    return 1
+  fi
+}
+
+test_overlapping_delivery_acquires() {
+  local setup target_id tx_id fifo first_pid second_pid
+  setup="$(psql_query <<'SQL'
+WITH source AS (
+  INSERT INTO account (bank_id, external_id, name, currency)
+  SELECT id, 'overlapping-acquire', 'Overlapping acquire', 'USD' FROM bank WHERE code = 'monobank' RETURNING id
+), target AS (
+  INSERT INTO account_delivery_target (account_id, provider, instance_id, remote_account_id)
+  SELECT id, 'firefly', 'overlap-instance', 'overlap-account' FROM source RETURNING id, account_id
+), tx AS (
+  INSERT INTO transaction (account_id, transaction_date, amount_minor, description)
+  SELECT account_id, DATE '2026-01-01', -100, 'Overlapping acquire' FROM target RETURNING id, account_id
+)
+SELECT target.id, tx.id FROM tx JOIN target ON target.account_id = tx.account_id;
+SQL
+)"
+  IFS='|' read -r target_id tx_id <<<"$setup"
+  fifo="$TMP_DIR/overlapping_acquire.in"
+  mkfifo "$fifo"
+  exec 4<>"$fifo"
+  docker exec -i -e PGAPPNAME=first_delivery_acquire "$CONTAINER_NAME" \
+    psql -U postgres -d finance -v ON_ERROR_STOP=1 -Atq < "$fifo" > "$TMP_DIR/first_delivery_acquire.out" 2>&1 &
+  first_pid=$!
+  cat >&4 <<SQL
+BEGIN;
+SELECT delivery_acquire($tx_id, $target_id);
+SELECT 'FIRST_ACQUIRE_LOCKED';
+SQL
+  wait_for_marker "$TMP_DIR/first_delivery_acquire.out" 'FIRST_ACQUIRE_LOCKED'
+  docker exec -i -e PGAPPNAME=second_delivery_acquire "$CONTAINER_NAME" \
+    psql -U postgres -d finance -v ON_ERROR_STOP=1 -Atq > "$TMP_DIR/second_delivery_acquire.out" 2>&1 <<SQL &
+SELECT delivery_acquire($tx_id, $target_id);
+SQL
+  second_pid=$!
+  if ! wait_for_lock_wait 'second_delivery_acquire' "$second_pid" 'second delivery acquire'; then
+    printf 'ROLLBACK;\n\\q\n' >&4
+    exec 4>&-
+    wait "$first_pid" 2>/dev/null || true
+    wait "$second_pid" 2>/dev/null || true
+    return 1
+  fi
+  printf 'COMMIT;\n\\q\n' >&4
+  exec 4>&-
+  wait "$first_pid"
+  wait "$second_pid"
+  if [ -n "$(<"$TMP_DIR/second_delivery_acquire.out")" ] ||
+     [ "$(psql_query -c "SELECT count(*) FROM transaction_actual_sync WHERE transaction_id = $tx_id AND target_id = $target_id AND status = 'reserved' AND token IS NOT NULL")" != '1' ]; then
+    echo 'ERROR: overlapping acquires did not yield one reservation' >&2
+    return 1
+  fi
+}
+
+test_concurrent_review_resolution() {
+  local setup target_id tx_id fifo first_pid second_pid
+  setup="$(psql_query <<'SQL'
+WITH source AS (
+  INSERT INTO account (bank_id, external_id, name, currency)
+  SELECT id, 'concurrent-review', 'Concurrent review', 'USD' FROM bank WHERE code = 'monobank' RETURNING id
+), target AS (
+  INSERT INTO account_delivery_target (account_id, provider, instance_id, remote_account_id)
+  SELECT id, 'firefly', 'review-instance', 'review-account' FROM source RETURNING id, account_id
+), tx AS (
+  INSERT INTO transaction (account_id, transaction_date, amount_minor, description)
+  SELECT account_id, DATE '2026-01-01', -100, 'Concurrent review' FROM target RETURNING id, account_id
+)
+SELECT target.id, tx.id FROM tx JOIN target ON target.account_id = tx.account_id;
+SQL
+)"
+  IFS='|' read -r target_id tx_id <<<"$setup"
+  psql_query -c "SELECT delivery_review_record($tx_id, $target_id, NULL, 'manual_check')" >/dev/null
+  fifo="$TMP_DIR/review_resolution.in"
+  mkfifo "$fifo"
+  exec 4<>"$fifo"
+  docker exec -i -e PGAPPNAME=first_review_resolution "$CONTAINER_NAME" \
+    psql -U postgres -d finance -v ON_ERROR_STOP=1 -Atq < "$fifo" > "$TMP_DIR/first_review_resolution.out" 2>&1 &
+  first_pid=$!
+  cat >&4 <<SQL
+BEGIN;
+SELECT delivery_review_resolve($tx_id, $target_id, 'retry');
+SELECT 'REVIEW_RESOLUTION_LOCKED';
+SQL
+  wait_for_marker "$TMP_DIR/first_review_resolution.out" 'REVIEW_RESOLUTION_LOCKED'
+  docker exec -i -e PGAPPNAME=second_review_resolution "$CONTAINER_NAME" \
+    psql -U postgres -d finance -v ON_ERROR_STOP=1 -Atq > "$TMP_DIR/second_review_resolution.out" 2>&1 <<SQL &
+SELECT delivery_review_resolve($tx_id, $target_id, 'synced', 'group', 'journal');
+SQL
+  second_pid=$!
+  if ! wait_for_lock_wait 'second_review_resolution' "$second_pid" 'second review resolution'; then
+    printf 'ROLLBACK;\n\\q\n' >&4
+    exec 4>&-
+    wait "$first_pid" 2>/dev/null || true
+    wait "$second_pid" 2>/dev/null || true
+    return 1
+  fi
+  printf 'COMMIT;\n\\q\n' >&4
+  exec 4>&-
+  wait "$first_pid"
+  if wait "$second_pid"; then
+    echo 'ERROR: second review resolution succeeded after retry' >&2
+    return 1
+  fi
+  if ! grep -qF 'delivery row is not in review' "$TMP_DIR/second_review_resolution.out" ||
+     [ "$(psql_query -c "SELECT count(*) FROM v_delivery_pending WHERE transaction_id = $tx_id AND target_id = $target_id")" != '1' ]; then
+    echo 'ERROR: concurrent review resolution did not preserve retry state' >&2
+    cat "$TMP_DIR/second_review_resolution.out" >&2
+    return 1
+  fi
+}
+
 test_wf3_concurrency
 test_wf1_wf3_lock_order
+test_concurrent_review_resolution
+test_overlapping_delivery_acquires
+test_delivery_concurrency
+test_delivery_ack_acquire_race
+test_rollback_lock_contention
+test_delivery_ack_move_race
+test_stale_target_identity provider reserved
+test_stale_target_identity instance reserved
+test_stale_target_identity provider dispatched
+test_stale_target_identity instance dispatched
 run_wf1_window_tests
 
 echo "All finance SQL migrations, seeds, and tests passed."

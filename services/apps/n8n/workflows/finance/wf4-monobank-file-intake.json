@@ -3,48 +3,38 @@
   "name": "WF-4: Monobank Statement File Intake",
   "nodes": [
     {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 1
+            }
+          ]
+        }
+      },
       "id": "wf4-schedule",
       "name": "Schedule Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.4,
       "position": [
         0,
-        0
-      ],
-      "parameters": {
-        "rule": {
-          "interval": [
-            {
-              "field": "minutes",
-              "minutesInterval": 15
-            }
-          ]
-        }
-      }
+        464
+      ]
     },
     {
+      "parameters": {},
       "id": "wf4-manual",
       "name": "Manual Trigger",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
       "position": [
         0,
-        200
-      ],
-      "parameters": {}
+        656
+      ]
     },
     {
-      "id": "wf4-search-inbox",
-      "name": "Search Monobank Inbox",
-      "type": "n8n-nodes-base.googleDrive",
-      "typeVersion": 3,
-      "position": [
-        240,
-        100
-      ],
       "parameters": {
         "resource": "fileFolder",
-        "operation": "search",
         "searchMethod": "query",
         "queryString": "'__GDRIVE_INBOX_MONOBANK_FOLDER_ID__' in parents and trashed = false and mimeType != 'application/vnd.google-apps.folder'",
         "returnAll": true,
@@ -57,54 +47,52 @@
           ]
         }
       },
+      "id": "wf4-search-inbox",
+      "name": "Search Monobank Inbox",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        224,
+        560
+      ],
+      "alwaysOutputData": false,
       "credentials": {
         "googleDriveOAuth2Api": {
           "id": "__CRED_GDRIVE_ID__",
-          "name": "Google Drive"
+          "name": "Google Drive account"
         }
-      },
-      "alwaysOutputData": false
+      }
     },
     {
+      "parameters": {
+        "options": {
+          "reset": false
+        }
+      },
       "id": "wf4-loop-files",
       "name": "Loop Over Files",
       "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
       "position": [
-        480,
-        100
-      ],
-      "parameters": {
-        "batchSize": 1,
-        "options": {
-          "reset": false
-        }
-      }
+        448,
+        560
+      ]
     },
     {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Accept pdf, xls, xlsx, and csv files. Optional per-account CSV inbox folder bindings go in csvFolderAccountMap.\nconst csvFolderAccountMap = {};\nconst name = String($json.name ?? '');\nconst dot = name.lastIndexOf('.');\nconst ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';\nconst supported = ext === 'pdf' || ext === 'xls' || ext === 'xlsx' || ext === 'csv';\nconst parents = Array.isArray($json.parents) ? $json.parents : [];\nlet csvAccountId = null;\nfor (const folderId of parents) {\n  if (Object.prototype.hasOwnProperty.call(csvFolderAccountMap, folderId)) {\n    csvAccountId = Number(csvFolderAccountMap[folderId]);\n    break;\n  }\n}\n\nreturn {\n  json: {\n    ...$json,\n    extension: ext,\n    supported,\n    format: supported ? ext : null,\n    csv_account_id: Number.isInteger(csvAccountId) ? csvAccountId : null,\n  },\n};\n"
+      },
       "id": "wf4-check-extension",
       "name": "Check Extension",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        720,
-        200
-      ],
-      "parameters": {
-        "language": "javaScript",
-        "jsCode": "// Accept pdf, xls, xlsx, and csv files. Optional per-account CSV inbox folder bindings go in csvFolderAccountMap.\nconst csvFolderAccountMap = {};\nconst name = String($json.name ?? '');\nconst dot = name.lastIndexOf('.');\nconst ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';\nconst supported = ext === 'pdf' || ext === 'xls' || ext === 'xlsx' || ext === 'csv';\nconst parents = Array.isArray($json.parents) ? $json.parents : [];\nlet csvAccountId = null;\nfor (const folderId of parents) {\n  if (Object.prototype.hasOwnProperty.call(csvFolderAccountMap, folderId)) {\n    csvAccountId = Number(csvFolderAccountMap[folderId]);\n    break;\n  }\n}\n\nreturn {\n  json: {\n    ...$json,\n    extension: ext,\n    supported,\n    format: supported ? ext : null,\n    csv_account_id: Number.isInteger(csvAccountId) ? csvAccountId : null,\n  },\n};\n",
-        "mode": "runOnceForEachItem"
-      }
+        672,
+        32
+      ]
     },
     {
-      "id": "wf4-if-supported",
-      "name": "If Supported",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        960,
-        200
-      ],
       "parameters": {
         "conditions": {
           "options": {
@@ -128,19 +116,18 @@
           "combinator": "and"
         },
         "options": {}
-      }
+      },
+      "id": "wf4-if-supported",
+      "name": "If Supported",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        32
+      ]
     },
     {
-      "id": "wf4-move-unsupported",
-      "name": "Move to Unsupported",
-      "type": "n8n-nodes-base.googleDrive",
-      "typeVersion": 3,
-      "position": [
-        1200,
-        420
-      ],
       "parameters": {
-        "resource": "file",
         "operation": "move",
         "fileId": {
           "__rl": true,
@@ -159,24 +146,23 @@
           "mode": "id"
         }
       },
+      "id": "wf4-move-unsupported",
+      "name": "Move to Unsupported",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1120,
+        224
+      ],
       "credentials": {
         "googleDriveOAuth2Api": {
           "id": "__CRED_GDRIVE_ID__",
-          "name": "Google Drive"
+          "name": "Google Drive account"
         }
       }
     },
     {
-      "id": "wf4-download",
-      "name": "Download File",
-      "type": "n8n-nodes-base.googleDrive",
-      "typeVersion": 3,
-      "position": [
-        1200,
-        100
-      ],
       "parameters": {
-        "resource": "file",
         "operation": "download",
         "fileId": {
           "__rl": true,
@@ -187,22 +173,22 @@
           "binaryPropertyName": "data"
         }
       },
+      "id": "wf4-download",
+      "name": "Download File",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1120,
+        -16
+      ],
       "credentials": {
         "googleDriveOAuth2Api": {
           "id": "__CRED_GDRIVE_ID__",
-          "name": "Google Drive"
+          "name": "Google Drive account"
         }
       }
     },
     {
-      "id": "wf4-parse-statement",
-      "name": "Parse Monobank Statement",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        1440,
-        100
-      ],
       "parameters": {
         "method": "POST",
         "url": "=http://monobank-parser.n8n.svc.cluster.local:8000/v1/monobank/parse?format={{ $('Check Extension').item.json.format }}",
@@ -229,17 +215,17 @@
           "timeout": 120000
         }
       },
+      "id": "wf4-parse-statement",
+      "name": "Parse Monobank Statement",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1344,
+        -16
+      ],
       "onError": "continueRegularOutput"
     },
     {
-      "id": "wf4-if-parse-2xx",
-      "name": "If Parse 2xx",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        1680,
-        100
-      ],
       "parameters": {
         "conditions": {
           "options": {
@@ -263,17 +249,17 @@
           "combinator": "and"
         },
         "options": {}
-      }
-    },
-    {
-      "id": "wf4-if-permanent-4xx",
-      "name": "If Permanent 4xx",
+      },
+      "id": "wf4-if-parse-2xx",
+      "name": "If Parse 2xx",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1920,
-        320
-      ],
+        1568,
+        -16
+      ]
+    },
+    {
       "parameters": {
         "conditions": {
           "options": {
@@ -297,19 +283,18 @@
           "combinator": "and"
         },
         "options": {}
-      }
+      },
+      "id": "wf4-if-permanent-4xx",
+      "name": "If Permanent 4xx",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1792,
+        128
+      ]
     },
     {
-      "id": "wf4-resolve-account",
-      "name": "Resolve Monobank Account",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
-      "position": [
-        1920,
-        0
-      ],
       "parameters": {
-        "resource": "database",
         "operation": "executeQuery",
         "query": "WITH matches AS (\n  SELECT a.id AS account_id, a.currency\n  FROM account a\n  JOIN bank b ON b.id = a.bank_id\n  WHERE b.code = 'monobank'\n    AND a.currency = $2::text\n    AND (\n      ($1::text IS NOT NULL AND a.iban = $1::text)\n      OR ($1::text IS NULL AND $3::int IS NOT NULL AND a.id = $3::int)\n      OR ($1::text IS NULL AND $3::int IS NULL)\n    )\n)\nSELECT account_id, currency\nFROM matches\nWHERE (SELECT count(*) FROM matches) = 1;",
         "options": {
@@ -317,23 +302,23 @@
           "queryReplacement": "={{ [$json.body.summary.account_iban ?? null, $json.body.summary.currency, $('Check Extension').item.json.csv_account_id] }}"
         }
       },
+      "id": "wf4-resolve-account",
+      "name": "Resolve Monobank Account",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1792,
+        -112
+      ],
+      "alwaysOutputData": true,
       "credentials": {
         "postgres": {
           "id": "__CRED_POSTGRES_FINANCE_ID__",
-          "name": "Postgres Finance"
+          "name": "Postgres account"
         }
-      },
-      "alwaysOutputData": true
+      }
     },
     {
-      "id": "wf4-if-account-resolved",
-      "name": "If Account Resolved",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        2160,
-        0
-      ],
       "parameters": {
         "conditions": {
           "options": {
@@ -357,34 +342,32 @@
           "combinator": "and"
         },
         "options": {}
-      }
+      },
+      "id": "wf4-if-account-resolved",
+      "name": "If Account Resolved",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2016,
+        -112
+      ]
     },
     {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Build the query parameters of the atomic Monobank file load ($1..$6).\nconst parsed = $('Parse Monobank Statement').item.json.body;\nconst fileId = $('Check Extension').item.json.id;\nconst summary = parsed.summary;\n\nconst periodStart = DateTime.fromISO(String(summary.period_start), { zone: '__WORKFLOW_TIMEZONE__' }).startOf('day');\nconst periodEnd = DateTime.fromISO(String(summary.period_end), { zone: '__WORKFLOW_TIMEZONE__' })\n  .endOf('day')\n  .set({ millisecond: 0 });\nif (!periodStart.isValid || !periodEnd.isValid) {\n  throw new Error('The parser returned an invalid statement period.');\n}\nif (!/^[0-9a-f]{64}$/.test(String(parsed.content_sha256))) {\n  throw new Error('The parser returned an invalid content_sha256.');\n}\n\nreturn {\n  json: {\n    account_id: $json.account_id,\n    location: `gdrive://${fileId}`,\n    content_sha256: parsed.content_sha256,\n    period_start: periodStart.toISO({ suppressMilliseconds: true }),\n    period_end: periodEnd.toISO({ suppressMilliseconds: true }),\n    transactions_json: JSON.stringify(parsed.transactions ?? []),\n  },\n};\n"
+      },
       "id": "wf4-build-load-params",
       "name": "Build Load Params",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2400,
-        -100
-      ],
-      "parameters": {
-        "language": "javaScript",
-        "jsCode": "// Build the query parameters of the atomic Monobank file load ($1..$6).\nconst parsed = $('Parse Monobank Statement').item.json.body;\nconst fileId = $('Check Extension').item.json.id;\nconst summary = parsed.summary;\n\nconst periodStart = DateTime.fromISO(String(summary.period_start), { zone: '__WORKFLOW_TIMEZONE__' }).startOf('day');\nconst periodEnd = DateTime.fromISO(String(summary.period_end), { zone: '__WORKFLOW_TIMEZONE__' })\n  .endOf('day')\n  .set({ millisecond: 0 });\nif (!periodStart.isValid || !periodEnd.isValid) {\n  throw new Error('The parser returned an invalid statement period.');\n}\nif (!/^[0-9a-f]{64}$/.test(String(parsed.content_sha256))) {\n  throw new Error('The parser returned an invalid content_sha256.');\n}\n\nreturn {\n  json: {\n    account_id: $json.account_id,\n    location: `gdrive://${fileId}`,\n    content_sha256: parsed.content_sha256,\n    period_start: periodStart.toISO({ suppressMilliseconds: true }),\n    period_end: periodEnd.toISO({ suppressMilliseconds: true }),\n    transactions_json: JSON.stringify(parsed.transactions ?? []),\n  },\n};\n",
-        "mode": "runOnceForEachItem"
-      }
+        2240,
+        -192
+      ]
     },
     {
-      "id": "wf4-atomic-load",
-      "name": "Atomic Load",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
-      "position": [
-        2640,
-        -100
-      ],
       "parameters": {
-        "resource": "database",
         "operation": "executeQuery",
         "query": "WITH src AS (\n  INSERT INTO import_source (account_id, kind, location, content_sha256, period_start, period_end)\n  VALUES ($1::int, 'file', $2::text, decode($3::text, 'hex'), $4::timestamptz, $5::timestamptz)\n  ON CONFLICT (account_id, content_sha256) WHERE content_sha256 IS NOT NULL DO NOTHING\n  RETURNING id\n),\nr AS (\n  SELECT *\n  FROM jsonb_to_recordset($6::jsonb) AS x (\n    external_id           text,\n    transaction_date      date,\n    booked_at             timestamptz,\n    amount_minor          bigint,\n    original_amount_minor bigint,\n    original_currency     char(3),\n    description           text,\n    payee                 text,\n    notes                 text\n  )\n),\nins AS (\n  INSERT INTO transaction (\n    account_id, import_source_id, external_id, transaction_date, booked_at,\n    amount_minor, original_amount_minor, original_currency,\n    description, payee, notes, pending\n  )\n  SELECT\n    $1::int, src.id, r.external_id, r.transaction_date, r.booked_at,\n    r.amount_minor, r.original_amount_minor, r.original_currency,\n    r.description, r.payee, r.notes, false\n  FROM src\n  CROSS JOIN r\n  WHERE NOT EXISTS (\n    SELECT 1\n    FROM transaction existing\n    WHERE existing.account_id = $1::int\n      AND existing.booked_at = r.booked_at\n      AND existing.amount_minor = r.amount_minor\n  )\n  ON CONFLICT (account_id, external_id) WHERE external_id IS NOT NULL DO NOTHING\n  RETURNING 1\n)\nSELECT\n  (SELECT id FROM src) AS import_source_id,\n  (SELECT count(*) FROM ins) AS inserted,\n  (SELECT count(*) FROM r) AS parsed;",
         "options": {
@@ -392,25 +375,24 @@
           "queryReplacement": "={{ [$json.account_id, $json.location, $json.content_sha256, $json.period_start, $json.period_end, $json.transactions_json] }}"
         }
       },
+      "id": "wf4-atomic-load",
+      "name": "Atomic Load",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        2464,
+        -192
+      ],
       "credentials": {
         "postgres": {
           "id": "__CRED_POSTGRES_FINANCE_ID__",
-          "name": "Postgres Finance"
+          "name": "Postgres account"
         }
       },
       "onError": "continueErrorOutput"
     },
     {
-      "id": "wf4-move-processed",
-      "name": "Move to Processed",
-      "type": "n8n-nodes-base.googleDrive",
-      "typeVersion": 3,
-      "position": [
-        2880,
-        -200
-      ],
       "parameters": {
-        "resource": "file",
         "operation": "move",
         "fileId": {
           "__rl": true,
@@ -429,24 +411,23 @@
           "mode": "id"
         }
       },
+      "id": "wf4-move-processed",
+      "name": "Move to Processed",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2688,
+        32
+      ],
       "credentials": {
         "googleDriveOAuth2Api": {
           "id": "__CRED_GDRIVE_ID__",
-          "name": "Google Drive"
+          "name": "Google Drive account"
         }
       }
     },
     {
-      "id": "wf4-move-failed",
-      "name": "Move to Failed",
-      "type": "n8n-nodes-base.googleDrive",
-      "typeVersion": 3,
-      "position": [
-        2880,
-        320
-      ],
       "parameters": {
-        "resource": "file",
         "operation": "move",
         "fileId": {
           "__rl": true,
@@ -465,12 +446,48 @@
           "mode": "id"
         }
       },
+      "id": "wf4-move-failed",
+      "name": "Move to Failed",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2688,
+        224
+      ],
       "credentials": {
         "googleDriveOAuth2Api": {
           "id": "__CRED_GDRIVE_ID__",
-          "name": "Google Drive"
+          "name": "Google Drive account"
         }
       }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "finance-wf3-actual-sync",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/finance-wf3-actual-sync",
+          "cachedResultName": "WF-3: Postgres -> Actual Budget Sync"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        704,
+        544
+      ],
+      "id": "wf4-call-actual-sync",
+      "name": "Call 'WF-3: Postgres -> Actual Budget Sync'"
     }
   ],
   "connections": {
@@ -509,7 +526,13 @@
     },
     "Loop Over Files": {
       "main": [
-        [],
+        [
+          {
+            "node": "Call 'WF-3: Postgres -> Actual Budget Sync'",
+            "type": "main",
+            "index": 0
+          }
+        ],
         [
           {
             "node": "Check Extension",
@@ -701,6 +724,7 @@
   "active": false,
   "settings": {
     "executionOrder": "v1",
-    "timezone": "__WORKFLOW_TIMEZONE__"
+    "timezone": "__WORKFLOW_TIMEZONE__",
+    "binaryMode": "separate"
   }
 }

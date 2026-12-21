@@ -23,6 +23,17 @@ tenants:
     secretNamespace: n8n
     infisicalPath: /n8n
     infisicalPasswordKey: N8N_DB_PASSWORD
+  firefly-iii:
+    enabled: false
+    role: firefly_iii
+    databaseDeletionPolicy: Orphan
+    databases:
+      - firefly_iii
+    primaryDatabase: firefly_iii
+    secretName: firefly-iii-db-secret
+    secretNamespace: default
+    infisicalPath: /firefly-iii
+    infisicalPasswordKey: FIREFLY_III_DB_PASSWORD
   finance:
     role: finance
     databases:

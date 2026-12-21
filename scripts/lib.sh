@@ -147,7 +147,7 @@ helm_release() {
       wait_args=(--wait --timeout 5m)
     fi
     helm upgrade --install "$release" "$chart" "${ctx_args[@]}" -n "$namespace" \
-      "$@" "${LOCAL_VALUES[@]}" "${wait_args[@]}"
+      "$@" "${LOCAL_VALUES[@]}" --force-conflicts "${wait_args[@]}"
   fi
 }
 

@@ -1,0 +1,39 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "firefly.fullname" . }}-cron
+  namespace: {{ .Release.Namespace }}
+spec:
+  schedule: {{ .Values.cron.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: cron
+              image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}@{{ .Values.image.digest }}"
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              workingDir: /var/www/html
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  output=$(php artisan firefly-iii:cron --no-ansi 2>&1)
+                  status=$?
+                  case "$output" in
+                    *"[x]"*) status=1 ;;
+                  esac
+                  if [ "$status" -ne 0 ]; then
+                    printf '%s\n' 'Firefly III cron failed.' >&2
+                    exit 1
+                  fi
+              env:
+                {{- include "firefly.env" . | nindent 16 }}
+              resources:
+                {{- toYaml .Values.cron.resources | nindent 16 }}
